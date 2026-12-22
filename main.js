@@ -137,13 +137,14 @@ const DEFAULT_SETTINGS = {
   mapServices: {
     defaultProvider: 'esri',
     defaultLayer: 'satellite',
+    defaultSearchEngine: 'nominatim',
     startupLocation: 'restore',
     autoSwitchRegion: true,
     domesticProvider: 'amap',
     overseasProvider: 'esri',
     autoGcjCorrection: true,
     enabledProviders: ['esri', 'osm', 'amap', 'tencent'],
-    tianditu: { enabled: false, token: '' },
+    tianditu: { enabled: false, token: '', verified: false },
     mapbox: { enabled: false, token: '', style: 'streets-v11' },
     customXyz: { enabled: false, name: '', url: '', crs: 'wgs84' },
     elevation: { auto: true, source: 'auto', timeoutMs: 3500 },
@@ -254,6 +255,7 @@ function sanitizeMapServices(raw) {
     base.defaultProvider = cleanText(raw.defaultProvider, 40);
   }
   base.defaultLayer = raw.defaultLayer === 'street' ? 'street' : 'satellite';
+  base.defaultSearchEngine = raw.defaultSearchEngine === 'tianditu' ? 'tianditu' : 'nominatim';
   if (['restore', 'ip', 'timezone'].includes(raw.startupLocation)) {
     base.startupLocation = raw.startupLocation;
   }
@@ -278,6 +280,10 @@ function sanitizeMapServices(raw) {
   if (raw.tianditu && typeof raw.tianditu === 'object') {
     base.tianditu.enabled = Boolean(raw.tianditu.enabled);
     base.tianditu.token = cleanText(raw.tianditu.token, 200);
+    base.tianditu.verified = Boolean(raw.tianditu.verified && base.tianditu.token);
+  }
+  if (!base.tianditu.enabled || !base.tianditu.token || !base.tianditu.verified) {
+    base.defaultSearchEngine = 'nominatim';
   }
   if (raw.mapbox && typeof raw.mapbox === 'object') {
     base.mapbox.enabled = Boolean(raw.mapbox.enabled);

@@ -541,6 +541,7 @@ function cacheElements() {
     'cacheStatus',
     'setDefaultProvider',
     'setDefaultLayer',
+    'setDefaultSearchEngine',
     'setAutoSwitchRegion',
     'setDomesticProvider',
     'setOverseasProvider',
@@ -1170,13 +1171,14 @@ let mapServices = null;
 const DEFAULT_MAP_SERVICES = {
   defaultProvider: 'esri',
   defaultLayer: 'satellite',
+  defaultSearchEngine: 'nominatim',
   startupLocation: 'restore',
   autoSwitchRegion: true,
   domesticProvider: 'amap',
   overseasProvider: 'esri',
   autoGcjCorrection: true,
   enabledProviders: ['esri', 'osm', 'amap', 'tencent'],
-  tianditu: { enabled: false, token: '' },
+  tianditu: { enabled: false, token: '', verified: false },
   mapbox: { enabled: false, token: '', style: 'streets-v11' },
   customXyz: { enabled: false, name: '', url: '', crs: 'wgs84' },
   elevation: { auto: true, source: 'auto', timeoutMs: 3500 },
@@ -4238,14 +4240,49 @@ function updateLockedProviderToggles() {
 }
 
 /** 把指定草稿填入表单。 */
+let tiandituVerifiedDraft = false;
+
+function isTiandituSearchReady(services) {
+  return Boolean(services?.tianditu?.enabled && services.tianditu.token && services.tianditu.verified);
+}
+
+function populateSearchEngineSelect(select, services, preferred, { shortLabel = false } = {}) {
+  if (!select) return;
+  const allowTianditu = isTiandituSearchReady(services);
+  select.replaceChildren();
+  const osmOpt = document.createElement('option');
+  osmOpt.value = 'nominatim';
+  osmOpt.textContent = shortLabel ? 'OSM' : 'OpenStreetMap（Nominatim）';
+  select.append(osmOpt);
+  if (allowTianditu) {
+    const tdtOpt = document.createElement('option');
+    tdtOpt.value = 'tianditu';
+    tdtOpt.textContent = '天地图';
+    select.append(tdtOpt);
+  }
+  const desired = preferred === 'tianditu' && allowTianditu ? 'tianditu' : 'nominatim';
+  select.value = desired;
+}
+
+function syncMapSearchEngineUI() {
+  populateSearchEngineSelect(
+    els.mapSearchEngine,
+    mapServices || DEFAULT_MAP_SERVICES,
+    mapServices?.defaultSearchEngine || 'nominatim',
+    { shortLabel: true }
+  );
+}
+
 function fillSettingsForm(source = mapServices || DEFAULT_MAP_SERVICES) {
   const s = source || DEFAULT_MAP_SERVICES;
   const providers = getSettingsProviderOptions(s);
+  tiandituVerifiedDraft = Boolean(s.tianditu?.verified && s.tianditu?.token);
 
   fillProviderSelect(els.setDefaultProvider, providers, s.defaultProvider || 'esri');
   fillProviderSelect(els.setDomesticProvider, providers, s.domesticProvider || 'amap');
   fillProviderSelect(els.setOverseasProvider, providers, s.overseasProvider || 'esri');
   if (els.setDefaultLayer) els.setDefaultLayer.value = s.defaultLayer || 'satellite';
+  populateSearchEngineSelect(els.setDefaultSearchEngine, s, s.defaultSearchEngine || 'nominatim');
 
   const startup = document.querySelector(`input[name="startupLocation"][value="${s.startupLocation || 'restore'}"]`);
   if (startup) startup.checked = true;
@@ -4291,6 +4328,7 @@ function collectSettingsForm() {
     domesticProvider: els.setDomesticProvider?.value || 'amap',
     overseasProvider: els.setOverseasProvider?.value || 'esri',
     defaultLayer: els.setDefaultLayer?.value === 'street' ? 'street' : 'satellite',
+    defaultSearchEngine: els.setDefaultSearchEngine?.value === 'tianditu' ? 'tianditu' : 'nominatim',
     startupLocation: startup?.value || 'restore',
     autoSwitchRegion: Boolean(els.setAutoSwitchRegion?.checked),
     autoGcjCorrection: Boolean(els.setAutoGcj?.checked),
@@ -4298,6 +4336,7 @@ function collectSettingsForm() {
     tianditu: {
       enabled: Boolean(els.setTiandituEnabled?.checked),
       token: els.setTiandituToken?.value || '',
+      verified: Boolean(tiandituVerifiedDraft && (els.setTiandituToken?.value || '').trim()),
     },
     mapbox: {
       enabled: Boolean(els.setMapboxEnabled?.checked),
@@ -4356,6 +4395,7 @@ function captureSettingsTab(tab = activeSettingsTab) {
     fillProviderSelect(els.setDefaultProvider, providers, settingsDrafts.map.defaultProvider);
     fillProviderSelect(els.setDomesticProvider, providers, settingsDrafts.map.domesticProvider);
     fillProviderSelect(els.setOverseasProvider, providers, settingsDrafts.map.overseasProvider);
+    populateSearchEngineSelect(els.setDefaultSearchEngine, settingsDrafts.map, settingsDrafts.map.defaultSearchEngine);
     updateLockedProviderToggles();
     updateSettingsBadge(settingsDrafts.map);
   } else if (tab === 'general') {
@@ -4506,6 +4546,7 @@ function applyMapServices(next, { applyDefaultProvider = false } = {}) {
     scheduleSaveMapState(0);
   }
   populateProviderSelect();
+  syncMapSearchEngineUI();
   updateSettingsBadge();
 }
 
@@ -4563,6 +4604,8 @@ async function testTiandituConnection() {
         ? '连接成功，瓦片可访问'
         : `连接失败：${result?.error || '未知错误'}`;
     }
+    tiandituVerifiedDraft = Boolean(result?.ok);
+    captureSettingsTab('map');
   } catch (error) {
     if (els.tiandituTestStatus) els.tiandituTestStatus.textContent = `连接失败：${getErrorMessage(error)}`;
   } finally {
@@ -4594,6 +4637,9 @@ function bindEvents() {
   els.chooseCacheDirBtn?.addEventListener('click', () => { void chooseCacheDirectory(); });
   els.clearCacheBtn?.addEventListener('click', () => { void clearPreviewCache(); });
   els.exifToolDownloadLink?.addEventListener('click', openExifToolDownload);
+  els.setTiandituToken?.addEventListener('input', () => {
+    tiandituVerifiedDraft = false;
+  });
   els.testTiandituBtn?.addEventListener('click', testTiandituConnection);
   els.settingsOverlay?.addEventListener('click', (event) => {
     if (event.target === els.settingsOverlay) requestCloseSettings();
@@ -5028,6 +5074,7 @@ async function init() {
     mapServices = DEFAULT_MAP_SERVICES;
   }
   updateSettingsBadge();
+  syncMapSearchEngineUI();
 
   // 读取通用设置与配置路径信息。
   try {

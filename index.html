@@ -264,7 +264,6 @@
           <div class="map-search" id="mapSearchBox">
             <select id="mapSearchEngine" class="map-search-engine" aria-label="搜索服务" title="选择地点搜索服务">
               <option value="nominatim">OSM</option>
-              <option value="tianditu">天地图</option>
             </select>
             <input
               type="text"
@@ -568,6 +567,13 @@
                   <option value="satellite">卫星图</option>
                 </select>
               </label>
+            </div>
+
+            <div class="settings-field settings-field-block">
+              <span>默认搜索服务</span>
+              <select id="setDefaultSearchEngine">
+                <option value="nominatim">OpenStreetMap（Nominatim）</option>
+              </select>
             </div>
 
             <div class="settings-field settings-field-block">
