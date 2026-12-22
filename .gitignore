@@ -1,0 +1,33 @@
+# Node.js 依赖与构建产物
+node_modules/
+dist/
+out/
+
+# 外部工具（ExifTool 二进制及运行时）
+bin/
+
+# 本地测试图库与内部调试/缓存目录
+photo_test/
+.workbuddy-ai/
+FutoGeo-data/
+futogeo-previews/
+.futogeo-backup/
+
+# 用户设置、代理、地图配置、草稿与隐私数据
+settings.json
+map-state.json
+storage-mode.json
+unsaved-gps-*.json
+cache-index.json
+*.bak
+.env
+.env.*
+
+# 仅本地私有的底图覆盖配置（若采用配置隔离方案）
+map-providers.local.js
+map-providers.local.json
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db

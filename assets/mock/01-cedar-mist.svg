@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c7dcd7"/>
+      <stop offset="0.5" stop-color="#e9eee2"/>
+      <stop offset="1" stop-color="#f7e7cb"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff8dd"/>
+      <stop offset="0.3" stop-color="#ffe5ad" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#ffd58a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f9e7c4"/>
+      <stop offset="0.28" stop-color="#bdd8d2"/>
+      <stop offset="0.7" stop-color="#6b9c97"/>
+      <stop offset="1" stop-color="#3e706d"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.66"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bank" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f4a45"/>
+      <stop offset="1" stop-color="#0e2d2c"/>
+    </linearGradient>
+    <g id="fir">
+      <rect x="-5" y="-140" width="10" height="140" fill="#1a423f"/>
+      <polygon points="0,-200 -50,-64 -25,-64 -66,0 66,0 25,-64 50,-64" fill="#1f4f49"/>
+      <polygon points="0,-238 -38,-126 -16,-126 -46,-52 46,-52 16,-126 38,-126" fill="#2b625a"/>
+      <polygon points="0,-268 -24,-190 -8,-190 -28,-132 28,-132 8,-190 24,-190" fill="#3b756a"/>
+    </g>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#sky)"/>
+  <circle cx="706" cy="248" r="310" fill="url(#sunGlow)"/>
+  <circle cx="706" cy="248" r="54" fill="#fff4d6" opacity="0.96"/>
+
+  <!-- 远山 -->
+  <path d="M0 392 C120 360 210 380 320 360 C430 340 520 372 610 356 C720 336 820 362 930 344 C1030 328 1120 350 1200 336 L1200 446 L0 446 Z" fill="#89aba3" opacity="0.5"/>
+  <path d="M0 414 C140 392 260 404 380 392 C500 380 610 398 730 386 C860 372 980 390 1200 370 L1200 448 L0 448 Z" fill="#6b948d" opacity="0.58"/>
+
+  <!-- 湖面 -->
+  <rect x="0" y="430" width="1200" height="370" fill="url(#lake)"/>
+  <g fill="#ffe9b8">
+    <ellipse cx="708" cy="448" rx="122" ry="7" opacity="0.68"/>
+    <ellipse cx="702" cy="472" rx="88" ry="5" opacity="0.55"/>
+    <ellipse cx="714" cy="498" rx="62" ry="4" opacity="0.45"/>
+    <ellipse cx="704" cy="530" rx="44" ry="3" opacity="0.36"/>
+    <ellipse cx="712" cy="566" rx="30" ry="2.5" opacity="0.28"/>
+  </g>
+
+  <!-- 对岸杉林 -->
+  <g opacity="0.72">
+    <use href="#fir" transform="translate(36 436) scale(0.2)"/>
+    <use href="#fir" transform="translate(92 438) scale(0.27)"/>
+    <use href="#fir" transform="translate(150 436) scale(0.22)"/>
+    <use href="#fir" transform="translate(214 439) scale(0.3)"/>
+    <use href="#fir" transform="translate(284 437) scale(0.24)"/>
+    <use href="#fir" transform="translate(342 440) scale(0.31)"/>
+    <use href="#fir" transform="translate(408 438) scale(0.22)"/>
+    <use href="#fir" transform="translate(466 440) scale(0.27)"/>
+    <use href="#fir" transform="translate(524 438) scale(0.2)"/>
+    <use href="#fir" transform="translate(872 438) scale(0.23)"/>
+    <use href="#fir" transform="translate(932 440) scale(0.3)"/>
+    <use href="#fir" transform="translate(998 437) scale(0.24)"/>
+    <use href="#fir" transform="translate(1062 440) scale(0.31)"/>
+    <use href="#fir" transform="translate(1128 438) scale(0.26)"/>
+    <use href="#fir" transform="translate(1186 440) scale(0.32)"/>
+  </g>
+
+  <!-- 第一层晨雾 -->
+  <rect x="0" y="356" width="1200" height="150" fill="url(#mist)"/>
+  <ellipse cx="470" cy="448" rx="390" ry="28" fill="#ffffff" opacity="0.3"/>
+  <ellipse cx="760" cy="488" rx="330" ry="22" fill="#ffffff" opacity="0.24"/>
+
+  <!-- 中景杉树 -->
+  <use href="#fir" transform="translate(292 792) scale(1.12)"/>
+  <use href="#fir" transform="translate(360 798) scale(0.82)"/>
+  <use href="#fir" transform="translate(902 796) scale(1.04)"/>
+  <use href="#fir" transform="translate(964 800) scale(0.78)"/>
+
+  <!-- 第二层晨雾 -->
+  <rect x="0" y="500" width="1200" height="180" fill="url(#mist)" opacity="0.7"/>
+  <ellipse cx="620" cy="580" rx="420" ry="30" fill="#ffffff" opacity="0.22"/>
+
+  <!-- 近景湖岸 -->
+  <path d="M0 676 C180 650 320 696 470 720 C650 748 860 690 1200 664 L1200 800 L0 800 Z" fill="url(#bank)"/>
+  <g fill="none" stroke="#4f8278" stroke-width="4" stroke-linecap="round" opacity="0.8">
+    <path d="M510 724 C520 690 538 668 556 650"/>
+    <path d="M548 730 C560 700 580 684 604 674"/>
+    <path d="M596 736 C602 704 612 686 630 670"/>
+    <path d="M640 736 C652 710 670 696 692 686"/>
+    <path d="M448 716 C436 690 420 674 398 662"/>
+    <path d="M412 710 C404 690 388 678 368 670"/>
+  </g>
+  <g fill="none" stroke="#8bb9a9" stroke-width="3" stroke-linecap="round" opacity="0.65">
+    <path d="M528 700 C524 678 528 658 540 642"/>
+    <path d="M570 708 C572 686 582 668 598 656"/>
+    <path d="M624 710 C628 692 638 676 654 664"/>
+  </g>
+
+  <!-- 前景框景杉树 -->
+  <use href="#fir" transform="translate(92 806) scale(2.35)"/>
+  <use href="#fir" transform="translate(218 812) scale(1.72)"/>
+  <use href="#fir" transform="translate(1124 808) scale(2.18)"/>
+  <use href="#fir" transform="translate(1024 814) scale(1.55)"/>
+
+  <!-- 前景暗角与光斑 -->
+  <rect x="0" y="0" width="1200" height="800" fill="none"/>
+  <circle cx="708" cy="452" r="6" fill="#fff8e4" opacity="0.85"/>
+  <circle cx="690" cy="480" r="4" fill="#fff8e4" opacity="0.65"/>
+  <circle cx="724" cy="510" r="3" fill="#fff8e4" opacity="0.55"/>
+  <circle cx="770" cy="392" r="2.5" fill="#fff8e4" opacity="0.7"/>
+  <circle cx="632" cy="410" r="2" fill="#fff8e4" opacity="0.6"/>
+</svg>

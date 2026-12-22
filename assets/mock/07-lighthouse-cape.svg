@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#222c56"/>
+      <stop offset="0.34" stop-color="#5e4779"/>
+      <stop offset="0.62" stop-color="#c2647a"/>
+      <stop offset="0.84" stop-color="#f09a72"/>
+      <stop offset="1" stop-color="#f8c48a"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff1cf"/>
+      <stop offset="0.25" stop-color="#ffd39a" stop-opacity="0.9"/>
+      <stop offset="0.6" stop-color="#ff9d78" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ff8e6e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6b5d86"/>
+      <stop offset="0.22" stop-color="#3f4d78"/>
+      <stop offset="0.65" stop-color="#263a5d"/>
+      <stop offset="1" stop-color="#172844"/>
+    </linearGradient>
+    <linearGradient id="cliff" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c3b4d"/>
+      <stop offset="1" stop-color="#111a27"/>
+    </linearGradient>
+    <linearGradient id="cliffLit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6d5c68"/>
+      <stop offset="1" stop-color="#2a3447"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffe9a8" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamLeft" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffe9a8" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="lampGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff6cf"/>
+      <stop offset="0.3" stop-color="#ffd985" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#ffc35e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#sky)"/>
+
+  <!-- 晚霞云层 -->
+  <g fill="#f7b18c" opacity="0.45">
+    <ellipse cx="260" cy="180" rx="220" ry="14"/>
+    <ellipse cx="540" cy="250" rx="180" ry="11"/>
+    <ellipse cx="900" cy="160" rx="190" ry="12"/>
+    <ellipse cx="700" cy="320" rx="150" ry="9" opacity="0.7"/>
+  </g>
+  <g fill="#7a5a8c" opacity="0.4">
+    <ellipse cx="360" cy="150" rx="230" ry="16"/>
+    <ellipse cx="840" cy="230" rx="200" ry="13"/>
+    <ellipse cx="1060" cy="120" rx="140" ry="12"/>
+  </g>
+
+  <!-- 落日 -->
+  <circle cx="290" cy="432" r="260" fill="url(#sunGlow)"/>
+  <circle cx="290" cy="436" r="62" fill="#ffe3b0" opacity="0.96"/>
+
+  <!-- 远岸剪影 -->
+  <path d="M0 452 C80 444 160 438 240 444 C320 450 400 442 470 446 C560 451 650 438 740 444 L740 458 L0 458 Z" fill="#2d3355" opacity="0.9"/>
+
+  <!-- 海面 -->
+  <rect x="0" y="452" width="1200" height="348" fill="url(#sea)"/>
+  <!-- 落日倒影 -->
+  <g fill="#ffcf95">
+    <ellipse cx="290" cy="466" rx="94" ry="7" opacity="0.7"/>
+    <ellipse cx="284" cy="488" rx="72" ry="5" opacity="0.6"/>
+    <ellipse cx="296" cy="516" rx="54" ry="4" opacity="0.5"/>
+    <ellipse cx="286" cy="548" rx="40" ry="3.5" opacity="0.42"/>
+    <ellipse cx="294" cy="586" rx="30" ry="3" opacity="0.34"/>
+    <ellipse cx="286" cy="630" rx="22" ry="2.5" opacity="0.26"/>
+  </g>
+  <g fill="none" stroke="#9a8fb0" stroke-linecap="round" opacity="0.35">
+    <path d="M60 520 C120 514 190 514 250 520" stroke-width="4"/>
+    <path d="M360 556 C420 550 490 550 550 556" stroke-width="3"/>
+    <path d="M80 610 C150 603 220 603 290 610" stroke-width="4"/>
+    <path d="M390 650 C450 644 520 644 580 650" stroke-width="3"/>
+    <path d="M520 500 C570 495 620 495 670 500" stroke-width="3"/>
+  </g>
+
+  <!-- 灯塔光束 -->
+  <polygon points="960,206 0,96 0,286" fill="url(#beamLeft)" opacity="0.55"/>
+  <polygon points="960,206 1200,150 1200,290" fill="url(#beam)" opacity="0.5"/>
+
+  <!-- 岬角悬崖 -->
+  <path d="M716 800 C744 716 766 628 800 560 C830 500 886 468 948 458 C1020 446 1090 424 1200 432 L1200 800 Z" fill="url(#cliff)"/>
+  <!-- 岩壁受光面 -->
+  <path d="M800 560 C830 500 886 468 948 458 C930 500 910 548 900 606 C886 686 894 748 908 800 L760 800 C768 712 782 632 800 560 Z" fill="url(#cliffLit)" opacity="0.75"/>
+  <path d="M960 474 C1016 464 1070 444 1128 440 C1088 488 1064 560 1054 640 C1048 700 1052 756 1060 800 L930 800 C920 712 928 596 960 474 Z" fill="#3a4258" opacity="0.55"/>
+  <!-- 岩壁纹理 -->
+  <g fill="none" stroke="#0d1420" stroke-width="5" stroke-linecap="round" opacity="0.5">
+    <path d="M842 552 C860 610 856 680 846 744"/>
+    <path d="M912 506 C900 566 894 638 902 706"/>
+    <path d="M996 486 C972 560 962 650 968 742"/>
+    <path d="M1084 470 C1062 540 1048 626 1046 706"/>
+  </g>
+  <!-- 崖顶草地 -->
+  <path d="M800 560 C830 500 886 468 948 458 C1020 446 1090 424 1200 432 L1200 470 C1110 460 1030 478 960 488 C902 496 854 520 828 566 Z" fill="#3c5a52"/>
+  <g fill="none" stroke="#5e8068" stroke-width="3" stroke-linecap="round" opacity="0.7">
+    <path d="M840 548 C846 530 856 518 868 510"/>
+    <path d="M874 520 C880 506 890 496 900 490"/>
+    <path d="M1010 464 C1016 452 1024 444 1034 440"/>
+    <path d="M1096 448 C1102 438 1110 432 1120 428"/>
+  </g>
+
+  <!-- 灯塔 -->
+  <g>
+    <!-- 守塔人小屋 -->
+    <rect x="1010" y="424" width="84" height="42" fill="#e7ded0"/>
+    <polygon points="1002,424 1052,394 1102,424" fill="#3c3a4b"/>
+    <rect x="1028" y="438" width="16" height="18" rx="2" fill="#ffd27d"/>
+    <rect x="1060" y="438" width="16" height="18" rx="2" fill="#ffd27d"/>
+    <circle cx="1052" cy="398" r="30" fill="url(#lampGlow)" opacity="0.55"/>
+    <!-- 塔身 -->
+    <polygon points="922,458 998,458 982,238 938,238" fill="#f2ede3"/>
+    <polygon points="960,458 998,458 982,238 960,238" fill="#c9c1b4" opacity="0.55"/>
+    <!-- 红色条带 -->
+    <polygon points="928,396 992,396 990,356 930,356" fill="#b5493f"/>
+    <polygon points="960,396 992,396 990,356 960,356" fill="#8f352f" opacity="0.45"/>
+    <polygon points="934,318 986,318 984,280 936,280" fill="#b5493f"/>
+    <polygon points="960,318 986,318 984,280 960,280" fill="#8f352f" opacity="0.45"/>
+    <!-- 窗与门 -->
+    <rect x="952" y="424" width="16" height="24" rx="8" fill="#5c4a4c"/>
+    <rect x="954" y="334" width="12" height="16" rx="3" fill="#ffd27d"/>
+    <rect x="955" y="296" width="10" height="14" rx="3" fill="#ffd27d" opacity="0.8"/>
+    <!-- 平台 -->
+    <rect x="926" y="230" width="68" height="10" rx="4" fill="#2c3347"/>
+    <path d="M932 240 L988 240 L982 248 L938 248 Z" fill="#1d2436"/>
+    <!-- 灯室 -->
+    <circle cx="960" cy="206" r="108" fill="url(#lampGlow)"/>
+    <rect x="940" y="186" width="40" height="44" rx="4" fill="#ffe4a1"/>
+    <path d="M960 186 V230 M947 186 V230 M973 186 V230" stroke="#3c3a4b" stroke-width="4"/>
+    <rect x="936" y="182" width="48" height="6" rx="3" fill="#2c3347"/>
+    <!-- 塔顶 -->
+    <path d="M938 182 C942 162 952 150 960 146 C968 150 978 162 982 182 Z" fill="#2c3347"/>
+    <path d="M960 146 V124" stroke="#2c3347" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="960" cy="120" r="6" fill="#ffd27d"/>
+  </g>
+
+  <!-- 海浪拍岸 -->
+  <g fill="none" stroke="#dbe4ee" stroke-linecap="round">
+    <path d="M718 752 C744 730 782 720 820 726" stroke-width="7" opacity="0.75"/>
+    <path d="M702 782 C736 758 780 748 826 754" stroke-width="8" opacity="0.65"/>
+    <path d="M748 690 C772 674 802 668 832 670" stroke-width="5" opacity="0.55"/>
+    <path d="M676 770 C700 752 730 742 762 740" stroke-width="5" opacity="0.45"/>
+  </g>
+  <g fill="#eef3f8" opacity="0.7">
+    <circle cx="826" cy="722" r="6"/>
+    <circle cx="838" cy="736" r="4"/>
+    <circle cx="792" cy="748" r="5"/>
+    <circle cx="840" cy="668" r="4"/>
+  </g>
+
+  <!-- 飞鸟 -->
+  <g fill="none" stroke="#2b2f4d" stroke-width="4" stroke-linecap="round" opacity="0.8">
+    <path d="M560 240 C568 230 576 230 584 240 C592 230 600 230 608 240"/>
+    <path d="M642 206 C649 198 656 198 663 206 C670 198 677 198 684 206"/>
+    <path d="M708 264 C714 257 720 257 726 264 C732 257 738 257 744 264" opacity="0.7"/>
+    <path d="M494 290 C500 284 506 284 512 290 C518 284 524 284 530 290" opacity="0.6"/>
+  </g>
+
+  <!-- 前景草丛 -->
+  <g fill="none" stroke="#0d1622" stroke-width="6" stroke-linecap="round">
+    <path d="M1130 800 C1136 760 1152 732 1176 712"/>
+    <path d="M1168 800 C1172 768 1182 746 1196 730"/>
+    <path d="M1100 800 C1102 774 1110 754 1122 740"/>
+  </g>
+</svg>

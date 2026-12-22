@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfd3e0"/>
+      <stop offset="0.38" stop-color="#f0d9c6"/>
+      <stop offset="0.72" stop-color="#f7e3c6"/>
+      <stop offset="1" stop-color="#f4d3ac"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff9e3"/>
+      <stop offset="0.22" stop-color="#ffe6b4" stop-opacity="0.95"/>
+      <stop offset="0.6" stop-color="#ffc98a" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffbf7a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c3d1da"/>
+      <stop offset="1" stop-color="#a9bccb"/>
+    </linearGradient>
+    <linearGradient id="m2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9cb1c2"/>
+      <stop offset="1" stop-color="#8199ae"/>
+    </linearGradient>
+    <linearGradient id="m3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6f889f"/>
+      <stop offset="1" stop-color="#566f89"/>
+    </linearGradient>
+    <linearGradient id="m4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#405a73"/>
+      <stop offset="1" stop-color="#2c4259"/>
+    </linearGradient>
+    <linearGradient id="valleyMist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3e2" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#fff3e2" stop-opacity="0.62"/>
+      <stop offset="1" stop-color="#fff3e2" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a3a4a"/>
+      <stop offset="1" stop-color="#17232f"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#sky)"/>
+  <circle cx="322" cy="352" r="250" fill="url(#sun)"/>
+  <circle cx="322" cy="352" r="52" fill="#fff7df" opacity="0.96"/>
+
+  <!-- 云层 -->
+  <g fill="#fff5e6" opacity="0.65">
+    <ellipse cx="880" cy="190" rx="200" ry="22"/>
+    <ellipse cx="740" cy="240" rx="130" ry="14"/>
+    <ellipse cx="240" cy="180" rx="160" ry="16" opacity="0.7"/>
+    <ellipse cx="1040" cy="286" rx="150" ry="15" opacity="0.55"/>
+  </g>
+
+  <!-- 远山第一层 -->
+  <path d="M0 440 C90 424 150 400 230 410 C310 420 360 384 440 372 C520 360 566 394 650 402 C740 410 800 380 880 372 C970 362 1040 398 1200 386 L1200 560 L0 560 Z" fill="url(#m1)" opacity="0.85"/>
+  <!-- 远山第二层 -->
+  <path d="M0 480 C80 456 140 430 228 446 C300 460 360 420 450 426 C540 432 600 472 690 474 C780 476 850 430 950 434 C1040 438 1110 470 1200 462 L1200 600 L0 600 Z" fill="url(#m2)"/>
+
+  <!-- 谷间云海 -->
+  <rect x="0" y="470" width="1200" height="120" fill="url(#valleyMist)"/>
+  <ellipse cx="500" cy="520" rx="380" ry="26" fill="#fff4e4" opacity="0.38"/>
+  <ellipse cx="880" cy="546" rx="300" ry="22" fill="#fff4e4" opacity="0.3"/>
+
+  <!-- 中景主峰 -->
+  <path d="M0 594 C80 560 130 530 210 500 C270 478 310 510 368 540 C430 572 480 560 548 522 C612 486 660 444 720 462 C790 482 838 540 900 566 C970 596 1030 562 1090 538 C1140 518 1170 532 1200 548 L1200 700 L0 700 Z" fill="url(#m3)"/>
+  <!-- 山脊受光面 -->
+  <path d="M548 522 C612 486 660 444 720 462 C690 486 654 512 620 550 C592 580 560 584 520 568 Z" fill="#d9b99e" opacity="0.35"/>
+  <path d="M210 500 C270 478 310 510 368 540 C334 546 300 542 266 526 C246 516 226 508 210 500 Z" fill="#e6c3a3" opacity="0.35"/>
+
+  <!-- 谷底薄雾 -->
+  <rect x="0" y="560" width="1200" height="150" fill="url(#valleyMist)" opacity="0.9"/>
+  <ellipse cx="360" cy="630" rx="360" ry="24" fill="#ffeede" opacity="0.34"/>
+  <ellipse cx="880" cy="650" rx="330" ry="22" fill="#ffeede" opacity="0.3"/>
+
+  <!-- 近景山体 -->
+  <path d="M0 690 C110 650 210 620 330 628 C430 634 500 680 600 692 C700 704 790 658 900 640 C1000 624 1090 650 1200 638 L1200 800 L0 800 Z" fill="url(#m4)"/>
+  <!-- 近景林木剪影 -->
+  <g fill="#1e3246" opacity="0.85">
+    <path d="M40 690 L58 630 L76 690 Z"/>
+    <path d="M86 684 L108 610 L130 684 Z"/>
+    <path d="M146 676 L164 624 L182 676 Z"/>
+    <path d="M930 650 L954 588 L978 650 Z"/>
+    <path d="M990 646 L1010 598 L1030 646 Z"/>
+    <path d="M1060 650 L1086 580 L1112 650 Z"/>
+    <path d="M1128 646 L1150 600 L1172 646 Z"/>
+  </g>
+
+  <!-- 观景台栏杆 -->
+  <g>
+    <path d="M690 800 L840 646 L1200 646 L1200 800 Z" fill="url(#deck)"/>
+    <path d="M690 800 L840 646" stroke="#0f1a24" stroke-width="8" fill="none"/>
+    <path d="M830 654 L1200 654" stroke="#0e1922" stroke-width="20" stroke-linecap="round"/>
+    <path d="M836 650 L1200 650" stroke="#4f6377" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+    <g stroke="#0d1821" stroke-width="14" stroke-linecap="round">
+      <path d="M872 660 L868 800"/>
+      <path d="M1010 660 L1008 800"/>
+      <path d="M1150 660 L1152 800"/>
+    </g>
+    <g stroke="#41566b" stroke-width="3" stroke-linecap="round" opacity="0.65">
+      <path d="M878 670 L874 794"/>
+      <path d="M1016 670 L1014 794"/>
+      <path d="M1156 670 L1158 794"/>
+    </g>
+    <!-- 栏杆上的暖光 -->
+    <path d="M844 648 L1010 648" stroke="#ffdca8" stroke-width="3" opacity="0.55" stroke-linecap="round"/>
+  </g>
+
+  <!-- 飞鸟 -->
+  <g fill="none" stroke="#33475b" stroke-width="4" stroke-linecap="round" opacity="0.8">
+    <path d="M704 248 C714 236 724 236 734 248 C744 236 754 236 764 248"/>
+    <path d="M790 290 C797 281 804 281 811 290 C818 281 825 281 832 290"/>
+    <path d="M646 300 C653 292 660 292 667 300 C674 292 681 292 688 300"/>
+    <path d="M860 226 C866 219 872 219 878 226 C884 219 890 219 896 226" opacity="0.6"/>
+  </g>
+
+  <!-- 近处草叶 -->
+  <g fill="none" stroke="#23384c" stroke-width="5" stroke-linecap="round">
+    <path d="M20 800 C28 752 48 722 78 700"/>
+    <path d="M64 800 C70 760 88 734 112 718"/>
+    <path d="M116 800 C118 770 128 748 146 732"/>
+    <path d="M600 800 C606 764 622 742 646 726"/>
+    <path d="M650 800 C650 774 658 754 674 738"/>
+  </g>
+  <g fill="none" stroke="#e8b98a" stroke-width="2.5" stroke-linecap="round" opacity="0.7">
+    <path d="M32 770 C42 742 58 722 78 708"/>
+    <path d="M74 772 C82 748 96 732 112 722"/>
+  </g>
+</svg>

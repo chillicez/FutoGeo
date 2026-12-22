@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d4f85"/>
+      <stop offset="0.45" stop-color="#7a6f9c"/>
+      <stop offset="0.78" stop-color="#d79a8b"/>
+      <stop offset="1" stop-color="#f2c29c"/>
+    </linearGradient>
+    <linearGradient id="street" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8e7f8a"/>
+      <stop offset="0.45" stop-color="#6a6074"/>
+      <stop offset="1" stop-color="#3b384c"/>
+    </linearGradient>
+    <linearGradient id="wallL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e7cfa9"/>
+      <stop offset="0.7" stop-color="#d9bd94"/>
+      <stop offset="1" stop-color="#bfa078"/>
+    </linearGradient>
+    <linearGradient id="wallR" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#dcbf9a"/>
+      <stop offset="0.7" stop-color="#c8a57e"/>
+      <stop offset="1" stop-color="#a88562"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b3c49"/>
+      <stop offset="1" stop-color="#2b2532"/>
+    </linearGradient>
+    <radialGradient id="lanternGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff0b8" stop-opacity="0.95"/>
+      <stop offset="0.3" stop-color="#ffb45c" stop-opacity="0.65"/>
+      <stop offset="1" stop-color="#ff8f3d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="streetGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffb968" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffb968" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lantern" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc46e"/>
+      <stop offset="0.55" stop-color="#ff8f45"/>
+      <stop offset="1" stop-color="#d9502f"/>
+    </linearGradient>
+    <g id="lanternItem">
+      <line x1="0" y1="-70" x2="0" y2="-30" stroke="#3c2b28" stroke-width="3"/>
+      <rect x="-12" y="-32" width="24" height="7" rx="2" fill="#5a3328"/>
+      <ellipse cx="0" cy="0" rx="22" ry="28" fill="url(#lantern)"/>
+      <path d="M-10 -24 C-14 -8 -14 8 -10 24 M10 -24 C14 -8 14 8 10 24" fill="none" stroke="#c14e2e" stroke-width="2" opacity="0.6"/>
+      <rect x="-11" y="26" width="22" height="7" rx="2" fill="#5a3328"/>
+      <path d="M-4 33 V56 M0 33 V62 M4 33 V56" stroke="#e9a04f" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#sky)"/>
+
+  <!-- 远处晚霞与楼阁剪影 -->
+  <circle cx="600" cy="370" r="200" fill="url(#streetGlow)" opacity="0.55"/>
+  <g fill="#3c3a57" opacity="0.72">
+    <rect x="520" y="404" width="160" height="150"/>
+    <path d="M498 408 C530 392 566 378 600 358 C634 378 670 392 702 408 C678 404 654 408 634 418 L566 418 C546 408 522 404 498 408 Z"/>
+    <path d="M540 372 C562 360 584 350 600 334 C616 350 638 360 660 372 C642 368 626 372 614 380 L586 380 C574 372 558 368 540 372 Z"/>
+    <rect x="486" y="466" width="34" height="88" fill="#3c3a57"/>
+    <rect x="680" y="466" width="34" height="88" fill="#3c3a57"/>
+  </g>
+  <g fill="#ffc97b" opacity="0.85">
+    <rect x="556" y="440" width="12" height="20" rx="2"/>
+    <rect x="586" y="440" width="12" height="20" rx="2"/>
+    <rect x="618" y="440" width="12" height="20" rx="2"/>
+    <rect x="560" y="486" width="10" height="18" rx="2"/>
+    <rect x="624" y="486" width="10" height="18" rx="2"/>
+  </g>
+
+  <!-- 路面 -->
+  <polygon points="376,760 832,760 660,516 540,516" fill="url(#street)"/>
+  <ellipse cx="604" cy="690" rx="240" ry="90" fill="url(#streetGlow)" opacity="0.6"/>
+  <!-- 石板缝 -->
+  <g stroke="#302d42" stroke-width="3" opacity="0.35">
+    <path d="M520 558 H680"/>
+    <path d="M492 598 H708"/>
+    <path d="M458 644 H742"/>
+    <path d="M420 698 H780"/>
+    <path d="M382 756 H822"/>
+    <path d="M600 520 V760"/>
+    <path d="M552 600 L516 760"/>
+    <path d="M648 600 L684 760"/>
+  </g>
+  <!-- 路面暖光反射 -->
+  <g fill="#ffbe76" opacity="0.28">
+    <ellipse cx="470" cy="720" rx="26" ry="9"/>
+    <ellipse cx="738" cy="704" rx="30" ry="10"/>
+    <ellipse cx="556" cy="664" rx="18" ry="6"/>
+    <ellipse cx="656" cy="638" rx="20" ry="6"/>
+    <ellipse cx="600" cy="740" rx="70" ry="14" opacity="0.6"/>
+  </g>
+
+  <!-- 左侧近景建筑 -->
+  <g>
+    <polygon points="0,96 388,268 388,764 0,800" fill="url(#wallL)"/>
+    <!-- 木梁 -->
+    <g fill="#7c5139">
+      <polygon points="0,96 388,268 388,282 0,112"/>
+      <polygon points="0,330 388,400 388,414 0,346"/>
+      <polygon points="0,560 388,580 388,594 0,574"/>
+      <polygon points="150,162 164,168 164,790 150,792"/>
+      <polygon points="296,224 310,230 310,774 296,776"/>
+      <polygon points="0,112 18,120 18,798 0,800"/>
+    </g>
+    <!-- 二层窗 -->
+    <g>
+      <rect x="52" y="170" width="78" height="128" rx="4" fill="#3a2f3c"/>
+      <rect x="60" y="178" width="62" height="112" rx="2" fill="#ffbf6d" opacity="0.88"/>
+      <path d="M91 178 V290 M60 234 H122" stroke="#4a3028" stroke-width="5"/>
+      <path d="M70 190 L112 274 M112 190 L70 274" stroke="#4a3028" stroke-width="3" opacity="0.65"/>
+      <rect x="188" y="234" width="74" height="116" rx="4" fill="#3a2f3c"/>
+      <rect x="196" y="242" width="58" height="100" rx="2" fill="#e0a163" opacity="0.72"/>
+      <path d="M225 242 V342 M196 292 H254" stroke="#4a3028" stroke-width="5"/>
+      <!-- 一层门面 -->
+      <rect x="34" y="430" width="104" height="180" rx="4" fill="#3d2c2b"/>
+      <rect x="42" y="438" width="88" height="164" rx="2" fill="#f0b36c" opacity="0.78"/>
+      <path d="M86 438 V602 M42 520 H130" stroke="#4a3028" stroke-width="6"/>
+      <rect x="206" y="452" width="78" height="170" rx="4" fill="#4a332d"/>
+      <rect x="214" y="460" width="62" height="154" rx="2" fill="#d8945a" opacity="0.6"/>
+      <path d="M245 460 V614 M214 540 H276" stroke="#3d2a25" stroke-width="5"/>
+    </g>
+    <!-- 屋檐 -->
+    <path d="M0 40 C120 88 260 166 410 244 L396 286 C260 216 120 140 0 98 Z" fill="url(#roof)"/>
+    <path d="M0 58 C124 106 262 184 404 258" fill="none" stroke="#6d5a63" stroke-width="6" opacity="0.6"/>
+    <g fill="#2c2532">
+      <path d="M34 78 L44 110 L36 112 L26 80 Z"/>
+      <path d="M96 104 L106 136 L98 138 L88 106 Z"/>
+      <path d="M160 134 L170 164 L162 166 L152 136 Z"/>
+      <path d="M224 164 L234 192 L226 194 L216 166 Z"/>
+      <path d="M288 194 L298 220 L290 222 L280 196 Z"/>
+      <path d="M350 222 L360 246 L352 248 L342 224 Z"/>
+    </g>
+    <!-- 竖向招牌 -->
+    <g>
+      <rect x="322" y="330" width="44" height="150" rx="5" fill="#2f2a3a"/>
+      <rect x="328" y="338" width="32" height="134" rx="3" fill="#c98c4c"/>
+      <text x="344" y="382" font-family="'Songti SC','SimSun',serif" font-size="28" font-weight="700" fill="#2c211f" text-anchor="middle">茶</text>
+      <text x="344" y="430" font-family="'Songti SC','SimSun',serif" font-size="28" font-weight="700" fill="#2c211f" text-anchor="middle">肆</text>
+    </g>
+    <!-- 灯笼 -->
+    <circle cx="128" cy="372" r="82" fill="url(#lanternGlow)"/>
+    <use href="#lanternItem" transform="translate(128 372)"/>
+    <circle cx="264" cy="440" r="58" fill="url(#lanternGlow)" opacity="0.85"/>
+    <use href="#lanternItem" transform="translate(264 440) scale(0.74)"/>
+  </g>
+
+  <!-- 右侧近景建筑 -->
+  <g>
+    <polygon points="1200,74 824,254 824,762 1200,800" fill="url(#wallR)"/>
+    <g fill="#6d4734">
+      <polygon points="1200,74 824,254 824,268 1200,90"/>
+      <polygon points="1200,316 824,390 824,404 1200,332"/>
+      <polygon points="1200,552 824,574 824,588 1200,566"/>
+      <polygon points="1056,140 1042,146 1042,790 1056,792"/>
+      <polygon points="920,206 906,212 906,776 920,778"/>
+      <polygon points="1200,90 1182,98 1182,800 1200,800"/>
+    </g>
+    <!-- 窗与门面 -->
+    <g>
+      <rect x="1076" y="152" width="76" height="124" rx="4" fill="#382e3b"/>
+      <rect x="1084" y="160" width="60" height="108" rx="2" fill="#ffbf6d" opacity="0.85"/>
+      <path d="M1114 160 V268 M1084 214 H1144" stroke="#4a3028" stroke-width="5"/>
+      <path d="M1094 172 L1134 252 M1134 172 L1094 252" stroke="#4a3028" stroke-width="3" opacity="0.6"/>
+      <rect x="946" y="222" width="72" height="114" rx="4" fill="#382e3b"/>
+      <rect x="954" y="230" width="56" height="98" rx="2" fill="#e0a163" opacity="0.7"/>
+      <path d="M982 230 V328 M954 280 H1010" stroke="#4a3028" stroke-width="5"/>
+      <rect x="1066" y="426" width="102" height="182" rx="4" fill="#3d2c2b"/>
+      <rect x="1074" y="434" width="86" height="166" rx="2" fill="#f0b36c" opacity="0.75"/>
+      <path d="M1118 434 V600 M1074 516 H1160" stroke="#4a3028" stroke-width="6"/>
+      <rect x="930" y="448" width="78" height="172" rx="4" fill="#4a332d"/>
+      <rect x="938" y="456" width="62" height="156" rx="2" fill="#d8945a" opacity="0.58"/>
+      <path d="M969 456 V612 M938 536 H1000" stroke="#3d2a25" stroke-width="5"/>
+    </g>
+    <!-- 屋檐 -->
+    <path d="M1200 20 C1080 74 950 156 806 236 L820 278 C956 208 1084 128 1200 80 Z" fill="url(#roof)"/>
+    <path d="M1200 40 C1082 94 952 174 812 252" fill="none" stroke="#6d5a63" stroke-width="6" opacity="0.6"/>
+    <g fill="#2c2532">
+      <path d="M1166 58 L1156 92 L1164 94 L1174 60 Z"/>
+      <path d="M1104 88 L1094 120 L1102 122 L1112 90 Z"/>
+      <path d="M1040 120 L1030 150 L1038 152 L1048 122 Z"/>
+      <path d="M976 152 L966 180 L974 182 L984 154 Z"/>
+      <path d="M912 184 L902 210 L910 212 L920 186 Z"/>
+      <path d="M850 214 L840 240 L848 242 L858 216 Z"/>
+    </g>
+    <!-- 竖向招牌 -->
+    <g>
+      <rect x="836" y="336" width="44" height="146" rx="5" fill="#2f2a3a"/>
+      <rect x="842" y="344" width="32" height="130" rx="3" fill="#c98c4c"/>
+      <text x="858" y="388" font-family="'Songti SC','SimSun',serif" font-size="28" font-weight="700" fill="#2c211f" text-anchor="middle">酒</text>
+      <text x="858" y="434" font-family="'Songti SC','SimSun',serif" font-size="28" font-weight="700" fill="#2c211f" text-anchor="middle">馆</text>
+    </g>
+    <!-- 灯笼 -->
+    <circle cx="1082" cy="360" r="82" fill="url(#lanternGlow)"/>
+    <use href="#lanternItem" transform="translate(1082 360)"/>
+    <circle cx="946" cy="432" r="58" fill="url(#lanternGlow)" opacity="0.85"/>
+    <use href="#lanternItem" transform="translate(946 432) scale(0.74)"/>
+  </g>
+
+  <!-- 街口小摊与盆栽剪影 -->
+  <g>
+    <path d="M470 640 C470 612 482 590 498 580 L586 580 C602 590 614 612 614 640 Z" fill="#3f3348"/>
+    <path d="M456 642 H628 L616 660 H468 Z" fill="#2f2839"/>
+    <path d="M478 580 L498 558 L586 558 L606 580 Z" fill="#c98c4c"/>
+    <g fill="#ffbf6d">
+      <circle cx="502" cy="620" r="7"/>
+      <circle cx="526" cy="628" r="6"/>
+      <circle cx="552" cy="620" r="7"/>
+      <circle cx="578" cy="630" r="6"/>
+    </g>
+    <path d="M470 640 C470 612 482 590 498 580" fill="none" stroke="#ffbe76" stroke-width="4" opacity="0.45"/>
+  </g>
+  <g fill="#231f2f">
+    <path d="M46 800 C42 756 52 720 76 692 L64 800 Z"/>
+    <path d="M64 800 C64 748 82 710 112 684 L98 800 Z"/>
+    <path d="M90 800 C96 760 118 730 148 714 L122 800 Z"/>
+    <rect x="34" y="760" width="112" height="40" rx="8"/>
+    <path d="M1152 800 C1156 754 1146 720 1122 694 L1136 800 Z"/>
+    <path d="M1136 800 C1134 750 1116 714 1088 688 L1102 800 Z"/>
+    <path d="M1110 800 C1104 762 1084 734 1056 718 L1082 800 Z"/>
+    <rect x="1050" y="762" width="116" height="38" rx="8"/>
+  </g>
+  <g fill="#ffb45c" opacity="0.85">
+    <circle cx="78" cy="714" r="5"/>
+    <circle cx="104" cy="708" r="4"/>
+    <circle cx="130" cy="726" r="4"/>
+    <circle cx="1122" cy="716" r="5"/>
+    <circle cx="1096" cy="712" r="4"/>
+    <circle cx="1070" cy="732" r="4"/>
+  </g>
+</svg>

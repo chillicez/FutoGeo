@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12203f"/>
+      <stop offset="0.34" stop-color="#2a3e6b"/>
+      <stop offset="0.62" stop-color="#5f6794"/>
+      <stop offset="0.84" stop-color="#c98b8e"/>
+      <stop offset="0.95" stop-color="#eda57f"/>
+      <stop offset="1" stop-color="#f4bd8a"/>
+    </linearGradient>
+    <radialGradient id="horizonGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd29b" stop-opacity="0.65"/>
+      <stop offset="0.5" stop-color="#f29a78" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#f29a78" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#59628f"/>
+      <stop offset="0.18" stop-color="#3a4c7c"/>
+      <stop offset="0.55" stop-color="#203358"/>
+      <stop offset="1" stop-color="#0e1a31"/>
+    </linearGradient>
+    <linearGradient id="mountain" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3558"/>
+      <stop offset="1" stop-color="#17233d"/>
+    </linearGradient>
+    <linearGradient id="mountainFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a5f8a"/>
+      <stop offset="1" stop-color="#38436b"/>
+    </linearGradient>
+    <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6d5360"/>
+      <stop offset="0.45" stop-color="#5a404d"/>
+      <stop offset="1" stop-color="#33283a"/>
+    </linearGradient>
+    <linearGradient id="deckGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc27a" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#ffb46b" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#ffb46b" stop-opacity="0.08"/>
+    </linearGradient>
+    <radialGradient id="lampGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff4cf"/>
+      <stop offset="0.22" stop-color="#ffd07a" stop-opacity="0.85"/>
+      <stop offset="0.55" stop-color="#ff9f55" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#ff9f55" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lampReflect" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd48a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffd48a" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="moonGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff0cd" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fff0cd" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="reeds" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2238"/>
+      <stop offset="1" stop-color="#0a1020"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#sky)"/>
+
+  <!-- 星空 -->
+  <g fill="#f4ecd8">
+    <circle cx="86" cy="62" r="1.8" opacity="0.9"/>
+    <circle cx="164" cy="118" r="1.3" opacity="0.7"/>
+    <circle cx="242" cy="52" r="2" opacity="0.85"/>
+    <circle cx="318" cy="146" r="1.2" opacity="0.6"/>
+    <circle cx="402" cy="84" r="1.7" opacity="0.8"/>
+    <circle cx="488" cy="38" r="1.3" opacity="0.65"/>
+    <circle cx="556" cy="128" r="1.9" opacity="0.8"/>
+    <circle cx="642" cy="66" r="1.4" opacity="0.7"/>
+    <circle cx="708" cy="168" r="1.2" opacity="0.55"/>
+    <circle cx="790" cy="48" r="1.8" opacity="0.85"/>
+    <circle cx="860" cy="132" r="1.4" opacity="0.65"/>
+    <circle cx="1086" cy="72" r="1.6" opacity="0.8"/>
+    <circle cx="1136" cy="158" r="1.2" opacity="0.6"/>
+    <circle cx="132" cy="206" r="1.2" opacity="0.5"/>
+    <circle cx="446" cy="186" r="1.1" opacity="0.5"/>
+    <circle cx="600" cy="230" r="1.3" opacity="0.55"/>
+    <circle cx="1024" cy="216" r="1.2" opacity="0.5"/>
+    <circle cx="282" cy="244" r="1" opacity="0.45"/>
+    <circle cx="930" cy="58" r="1.1" opacity="0.6"/>
+    <circle cx="52" cy="164" r="1.1" opacity="0.55"/>
+  </g>
+
+  <!-- 弯月 -->
+  <circle cx="986" cy="118" r="92" fill="url(#moonGlow)"/>
+  <circle cx="986" cy="118" r="34" fill="#f7e8c4"/>
+  <circle cx="1000" cy="108" r="31" fill="#22345e"/>
+
+  <!-- 薄云 -->
+  <g fill="#b7a3c0" opacity="0.22">
+    <ellipse cx="300" cy="318" rx="190" ry="12"/>
+    <ellipse cx="760" cy="286" rx="160" ry="10"/>
+    <ellipse cx="1050" cy="342" rx="170" ry="12"/>
+    <ellipse cx="520" cy="376" rx="220" ry="10" opacity="0.7"/>
+  </g>
+
+  <!-- 地平线余晖 -->
+  <ellipse cx="600" cy="496" rx="430" ry="80" fill="url(#horizonGlow)"/>
+
+  <!-- 远山 -->
+  <path d="M0 500 L0 442 C80 420 150 452 230 430 C310 408 370 444 450 428 C520 414 580 448 650 436 C730 422 800 450 880 430 C960 410 1040 446 1120 426 C1160 416 1180 422 1200 418 L1200 500 Z" fill="url(#mountainFar)" opacity="0.85"/>
+  <path d="M0 500 L0 466 C90 446 170 474 260 456 C350 438 420 470 510 458 C590 448 650 474 730 462 C820 448 890 476 980 458 C1060 442 1130 468 1200 452 L1200 500 Z" fill="url(#mountain)"/>
+
+  <!-- 湖面 -->
+  <rect x="0" y="498" width="1200" height="302" fill="url(#water)"/>
+  <!-- 地平线暖光倒影 -->
+  <ellipse cx="600" cy="510" rx="300" ry="16" fill="#ffc08b" opacity="0.32"/>
+  <g fill="none" stroke="#ffc99a" stroke-linecap="round" opacity="0.35">
+    <path d="M400 524 C470 518 540 518 610 524" stroke-width="4"/>
+    <path d="M620 536 C680 530 750 530 810 536" stroke-width="3"/>
+    <path d="M460 558 C520 552 580 552 640 558" stroke-width="3" opacity="0.7"/>
+  </g>
+  <g fill="none" stroke="#7f8cb8" stroke-linecap="round" opacity="0.25">
+    <path d="M100 590 C170 584 240 584 310 590" stroke-width="3"/>
+    <path d="M880 580 C940 574 1000 574 1060 580" stroke-width="3"/>
+    <path d="M140 680 C210 673 280 673 350 680" stroke-width="3"/>
+    <path d="M880 690 C940 684 1000 684 1060 690" stroke-width="3"/>
+  </g>
+
+  <!-- 栈道灯光在水面的倒影 -->
+  <g>
+    <ellipse cx="541" cy="612" rx="14" ry="52" fill="url(#lampReflect)" opacity="0.55"/>
+    <ellipse cx="659" cy="612" rx="14" ry="52" fill="url(#lampReflect)" opacity="0.55"/>
+    <ellipse cx="498" cy="684" rx="20" ry="68" fill="url(#lampReflect)" opacity="0.55"/>
+    <ellipse cx="702" cy="684" rx="20" ry="68" fill="url(#lampReflect)" opacity="0.55"/>
+    <ellipse cx="454" cy="752" rx="26" ry="72" fill="url(#lampReflect)" opacity="0.5"/>
+    <ellipse cx="746" cy="752" rx="26" ry="72" fill="url(#lampReflect)" opacity="0.5"/>
+  </g>
+
+  <!-- 栈道底部暗影 -->
+  <polygon points="350,800 850,800 618,500 582,500" fill="#0a1326" opacity="0.55"/>
+
+  <!-- 栈道侧梁 -->
+  <polygon points="348,800 374,800 590,500 584,500" fill="#221a2b"/>
+  <polygon points="852,800 826,800 610,500 616,500" fill="#221a2b"/>
+
+  <!-- 栈道桥面 -->
+  <polygon points="374,800 826,800 610,500 590,500" fill="url(#deck)"/>
+  <polygon points="420,800 560,800 602,500 592,500" fill="url(#deckGlow)"/>
+
+  <!-- 木板缝 -->
+  <g stroke="#1d1624" stroke-linecap="round">
+    <path d="M586 521 H614" stroke-width="1.5" opacity="0.55"/>
+    <path d="M583 536 H617" stroke-width="1.5" opacity="0.55"/>
+    <path d="M579 554 H621" stroke-width="2" opacity="0.55"/>
+    <path d="M575 575 H625" stroke-width="2" opacity="0.55"/>
+    <path d="M569 599 H631" stroke-width="2" opacity="0.55"/>
+    <path d="M563 626 H637" stroke-width="2.5" opacity="0.55"/>
+    <path d="M556 656 H644" stroke-width="2.5" opacity="0.55"/>
+    <path d="M548 689 H652" stroke-width="3" opacity="0.55"/>
+    <path d="M538 725 H662" stroke-width="3" opacity="0.55"/>
+    <path d="M528 761 H672" stroke-width="3" opacity="0.55"/>
+    <path d="M518 791 H682" stroke-width="3" opacity="0.55"/>
+  </g>
+  <!-- 桥面暖色反光 -->
+  <g fill="#ffd08a" opacity="0.22">
+    <ellipse cx="541" cy="600" rx="22" ry="7"/>
+    <ellipse cx="659" cy="600" rx="22" ry="7"/>
+    <ellipse cx="498" cy="664" rx="34" ry="10"/>
+    <ellipse cx="702" cy="664" rx="34" ry="10"/>
+    <ellipse cx="454" cy="736" rx="46" ry="13"/>
+    <ellipse cx="746" cy="736" rx="46" ry="13"/>
+  </g>
+
+  <!-- 栏杆 -->
+  <g fill="none" stroke="#3c3348" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M592 494 L541 532 L498 574 L454 618 L411 662 L372 705" stroke-width="3" opacity="0.9"/>
+    <path d="M608 494 L659 532 L702 574 L746 618 L789 662 L828 705" stroke-width="3" opacity="0.9"/>
+    <path d="M592 510 L541 546 L498 586 L454 628 L411 670 L372 712" stroke-width="1.5" opacity="0.6"/>
+    <path d="M608 510 L659 546 L702 586 L746 628 L789 670 L828 712" stroke-width="1.5" opacity="0.6"/>
+  </g>
+
+  <!-- 路灯：由远及近 -->
+  <g>
+    <!-- s = 0.22 -->
+    <circle cx="541" cy="508" r="34" fill="url(#lampGlow)"/>
+    <circle cx="659" cy="508" r="34" fill="url(#lampGlow)"/>
+    <rect x="538" y="511" width="6" height="55" rx="2" fill="#161320"/>
+    <rect x="656" y="511" width="6" height="55" rx="2" fill="#161320"/>
+    <circle cx="541" cy="507" r="6" fill="#ffe1a3"/>
+    <circle cx="659" cy="507" r="6" fill="#ffe1a3"/>
+
+    <!-- s = 0.42 -->
+    <circle cx="498" cy="538" r="42" fill="url(#lampGlow)"/>
+    <circle cx="702" cy="538" r="42" fill="url(#lampGlow)"/>
+    <rect x="494" y="541" width="8" height="85" rx="3" fill="#161320"/>
+    <rect x="698" y="541" width="8" height="85" rx="3" fill="#161320"/>
+    <circle cx="498" cy="537" r="7.5" fill="#ffe1a3"/>
+    <circle cx="702" cy="537" r="7.5" fill="#ffe1a3"/>
+
+    <!-- s = 0.62 -->
+    <circle cx="454" cy="570" r="50" fill="url(#lampGlow)"/>
+    <circle cx="746" cy="570" r="50" fill="url(#lampGlow)"/>
+    <rect x="450" y="572" width="9" height="114" rx="3" fill="#161320"/>
+    <rect x="741" y="572" width="9" height="114" rx="3" fill="#161320"/>
+    <circle cx="454" cy="567" r="9" fill="#ffe1a3"/>
+    <circle cx="746" cy="567" r="9" fill="#ffe1a3"/>
+
+    <!-- s = 0.82 -->
+    <circle cx="411" cy="600" r="58" fill="url(#lampGlow)"/>
+    <circle cx="789" cy="600" r="58" fill="url(#lampGlow)"/>
+    <rect x="406" y="604" width="11" height="142" rx="4" fill="#161320"/>
+    <rect x="783" y="604" width="11" height="142" rx="4" fill="#161320"/>
+    <circle cx="411" cy="597" r="10.5" fill="#ffe1a3"/>
+    <circle cx="789" cy="597" r="10.5" fill="#ffe1a3"/>
+  </g>
+
+  <!-- 飞鸟剪影 -->
+  <g fill="none" stroke="#1a2440" stroke-width="4" stroke-linecap="round" opacity="0.75">
+    <path d="M420 300 C428 291 436 291 444 300 C452 291 460 291 468 300"/>
+    <path d="M486 276 C492 269 498 269 504 276 C510 269 516 269 522 276" opacity="0.8"/>
+    <path d="M366 334 C371 328 376 328 381 334 C386 328 391 328 396 334" opacity="0.6"/>
+  </g>
+
+  <!-- 前景芦苇 -->
+  <g>
+    <g fill="none" stroke="url(#reeds)" stroke-linecap="round">
+      <path d="M34 800 C48 714 78 638 126 572" stroke-width="8"/>
+      <path d="M82 800 C90 728 110 664 144 610" stroke-width="6"/>
+      <path d="M130 800 C134 744 146 692 168 648" stroke-width="5"/>
+      <path d="M0 800 C8 738 24 686 48 642" stroke-width="6"/>
+      <path d="M1166 800 C1152 718 1124 646 1078 584" stroke-width="8"/>
+      <path d="M1118 800 C1110 732 1090 670 1058 620" stroke-width="6"/>
+      <path d="M1200 800 C1192 742 1176 692 1152 650" stroke-width="6"/>
+    </g>
+    <g fill="#141a2e">
+      <ellipse cx="130" cy="560" rx="11" ry="44" transform="rotate(24 130 560)"/>
+      <ellipse cx="148" cy="598" rx="9" ry="36" transform="rotate(22 148 598)"/>
+      <ellipse cx="172" cy="638" rx="8" ry="30" transform="rotate(18 172 638)"/>
+      <ellipse cx="50" cy="632" rx="9" ry="34" transform="rotate(22 50 632)"/>
+      <ellipse cx="1074" cy="572" rx="11" ry="44" transform="rotate(-24 1074 572)"/>
+      <ellipse cx="1054" cy="608" rx="9" ry="36" transform="rotate(-22 1054 608)"/>
+      <ellipse cx="1150" cy="640" rx="9" ry="34" transform="rotate(-22 1150 640)"/>
+    </g>
+  </g>
+</svg>

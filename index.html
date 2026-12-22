@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file: https:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FutoGeo — 照片 GPS 工作台</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 线性图标库 -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l1.8 2H19a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/>
+    </symbol>
+    <symbol id="i-save" viewBox="0 0 24 24">
+      <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4Z"/>
+      <path d="M8 4v5h7V4"/>
+      <path d="M8 20v-6h8v6"/>
+    </symbol>
+    <symbol id="i-image" viewBox="0 0 24 24">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>
+      <circle cx="9" cy="10" r="1.6"/>
+      <path d="m4.5 17 4.8-4.6 3.4 3.2 2.7-2.5 4.1 3.9"/>
+    </symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24">
+      <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h10M18 17h2"/>
+      <circle cx="15" cy="7" r="2"/>
+      <circle cx="9" cy="12" r="2"/>
+      <circle cx="16" cy="17" r="2"/>
+    </symbol>
+    <symbol id="i-map" viewBox="0 0 24 24">
+      <path d="M9 4.5 3.5 6.8v12.7L9 17.2l6 2.3 5.5-2.3V4.5L15 6.8 9 4.5Z"/>
+      <path d="M9 4.5v12.7M15 6.8v12.7"/>
+    </symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24">
+      <path d="M12 21s6.5-5.2 6.5-10.5a6.5 6.5 0 1 0-13 0C5.5 15.8 12 21 12 21Z"/>
+      <circle cx="12" cy="10.5" r="2.4"/>
+    </symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24">
+      <path d="m14.5 6-6 6 6 6"/>
+    </symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24">
+      <path d="m9.5 6 6 6-6 6"/>
+    </symbol>
+    <symbol id="i-tri-up" viewBox="0 0 24 24">
+      <path d="M12 7 19 17H5Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-tri-down" viewBox="0 0 24 24">
+      <path d="M5 7h14L12 17Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14"/>
+    </symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24">
+      <path d="M5 12h14"/>
+    </symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="6"/>
+      <path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5"/>
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-route" viewBox="0 0 24 24">
+      <circle cx="5.5" cy="18" r="2"/>
+      <circle cx="18.5" cy="6" r="2"/>
+      <path d="M7.5 18h3.2a3 3 0 0 0 0-6h2.6a3 3 0 0 0 0-6h3.2"/>
+    </symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24">
+      <path d="m12 4 8.5 4.5L12 13 3.5 8.5 12 4Z"/>
+      <path d="m4 12.5 8 4.3 8-4.3M4 16.5l8 4.3 8-4.3"/>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 11v5"/>
+      <circle cx="12" cy="8" r="0.9" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12.5 4.5 4.5L19 7.5"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 4.5 21 19.5H3L12 4.5Z"/>
+      <path d="M12 10v4.5"/>
+      <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-move-h" viewBox="0 0 24 24">
+      <path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>
+    </symbol>
+  </svg>
+
+  <div class="app-shell">
+    <!-- 顶部工具栏 -->
+    <header class="topbar">
+      <div class="brand" aria-label="FutoGeo">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 21.2s6.6-5.3 6.6-10.8a6.6 6.6 0 1 0-13.2 0C5.4 15.9 12 21.2 12 21.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <circle cx="12" cy="10.3" r="2.8" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <circle cx="12" cy="10.3" r="1.05" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">FutoGeo</span>
+          <span class="brand-sub">照片地理标记</span>
+        </span>
+      </div>
+
+      <span class="topbar-divider" aria-hidden="true"></span>
+
+      <div class="album-context">
+        <span class="album-pill" title="当前相册">
+          <svg class="icon icon-folder"><use href="#i-folder"/></svg>
+          <span class="album-name" id="albumName">云栖湖 · 周末采风</span>
+        </span>
+        <span class="badge badge-demo" id="dataBadge">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span id="dataBadgeText">演示数据</span>
+        </span>
+      </div>
+
+      <div class="topbar-coords" id="topbarCoords">
+        <button class="coord-chip coord-chip-btn" id="mapCoordChip" type="button" title="点击定位到照片坐标（保持当前缩放比例）" hidden>
+          <svg class="icon"><use href="#i-pin"/></svg>
+          <span id="mapHeaderCoords">—</span>
+        </button>
+        <span class="coord-chip coord-chip-search coord-chip-closable" id="searchCoordChip" hidden>
+          <button class="coord-chip-main" id="searchCoordFocus" type="button" title="点击定位到搜索结果（保持当前缩放比例）">
+            <svg class="icon"><use href="#i-locate"/></svg>
+            <span id="searchHeaderCoords">—</span>
+          </button>
+          <button class="coord-chip-close" id="searchCoordClose" type="button" title="清除搜索标记" aria-label="清除搜索标记">×</button>
+        </span>
+      </div>
+
+      <div class="copied-gps-banner" id="copiedGpsBanner" role="status" aria-live="polite" hidden>
+        <svg class="icon"><use href="#i-pin"/></svg>
+        <span class="copied-gps-text" id="copiedGpsText">已复制 GPS 信息</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-ghost" id="openFolderBtn" type="button" title="选择本地照片文件夹">
+          <svg class="icon"><use href="#i-folder"/></svg>
+          <span class="btn-label">打开文件夹</span>
+          <kbd class="btn-kbd" data-shortcut="O">Ctrl O</kbd>
+        </button>
+        <button class="btn btn-primary" id="saveGpsBtn" type="button" title="将临时坐标写入文件" disabled>
+          <svg class="icon"><use href="#i-save"/></svg>
+          <span class="btn-label">保存 GPS</span>
+          <kbd class="btn-kbd" data-shortcut="S">Ctrl S</kbd>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主体区域：左 30% / 右 70%（可拖动分隔条调整） -->
+    <main class="workspace" id="workspace">
+      <section class="left-column" id="leftColumn" aria-label="照片信息">
+        <!-- 图片预览区 -->
+        <section class="panel preview-panel" id="previewPanel" aria-label="图片预览">
+          <header class="panel-head">
+            <div class="panel-title">
+              <span class="panel-icon"><svg class="icon"><use href="#i-image"/></svg></span>
+              <h2>图片预览</h2>
+            </div>
+            <span class="counter" id="previewCounter">01 / 10</span>
+          </header>
+
+          <div class="preview-stage" id="previewStage">
+            <img id="previewImage" src="assets/mock/01-cedar-mist.svg" alt="" draggable="false" />
+            <div class="empty-state" id="previewEmpty" hidden>
+              <svg class="empty-state-icon"><use href="#i-image"/></svg>
+              <strong>尚未打开文件夹</strong>
+              <span>从「文件 → 打开文件夹…」选择照片目录开始</span>
+            </div>
+            <button class="preview-nav preview-nav-prev" id="previewPrevBtn" type="button" aria-label="上一张照片">
+              <svg class="icon"><use href="#i-chevron-left"/></svg>
+            </button>
+            <button class="preview-nav preview-nav-next" id="previewNextBtn" type="button" aria-label="下一张照片">
+              <svg class="icon"><use href="#i-chevron-right"/></svg>
+            </button>
+            <div class="preview-caption" id="previewCaption">
+              <span class="caption-index" id="previewIndex">01</span>
+              <span class="caption-name" id="previewTitle">晨雾杉林</span>
+              <span class="caption-sep" aria-hidden="true"></span>
+              <span class="caption-loc">
+                <svg class="icon"><use href="#i-pin"/></svg>
+                <span id="previewLocation">西岸杉林</span>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 预览区 / EXIF 区高度分隔条 -->
+        <div
+          class="splitter splitter-horizontal"
+          id="leftHeightResizer"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="调整图片预览与 EXIF 区域高度"
+          aria-valuemin="15"
+          aria-valuemax="85"
+          aria-valuenow="50"
+          tabindex="0"
+          title="上下拖动调整图片预览与 EXIF 区域高度，双击恢复均分"
+        ></div>
+
+        <!-- EXIF 参数表格区 -->
+        <section class="panel exif-panel" id="exifPanel" aria-label="EXIF 参数">
+          <header class="panel-head">
+            <div class="panel-title">
+              <span class="panel-icon"><svg class="icon"><use href="#i-sliders"/></svg></span>
+              <h2>EXIF 参数</h2>
+            </div>
+            <span class="pill pill-warm" id="exifSource">模拟数据</span>
+          </header>
+
+          <div class="exif-body" id="exifBody">
+            <table class="exif-table">
+              <caption class="sr-only">当前照片的 EXIF 参数</caption>
+              <tbody id="exifTableBody"></tbody>
+            </table>
+            <div class="empty-state empty-state-inline" id="exifEmpty" hidden>
+              <span>打开文件夹后，这里会显示照片的 EXIF 参数</span>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- 左侧区域 / 地图区域宽度分隔条 -->
+      <div
+        class="splitter splitter-vertical"
+        id="leftWidthResizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调整左侧区域宽度"
+        aria-valuemin="20"
+        aria-valuemax="40"
+        aria-valuenow="30"
+        tabindex="0"
+        title="左右拖动调整左侧区域宽度（最大 40%），双击恢复 30%"
+      ></div>
+
+      <!-- 右侧地图区（Leaflet） -->
+      <section class="panel map-panel" id="mapPanel" aria-label="地图区">
+        <header class="panel-head map-head">
+          <div class="panel-title map-head-main">
+            <span class="panel-icon"><svg class="icon"><use href="#i-map"/></svg></span>
+            <h2>地图</h2>
+            <div class="layer-switch" role="group" aria-label="底图类型">
+              <button class="layer-btn" id="layerStreetBtn" type="button" data-layer="street" aria-pressed="false" title="切换到街道图">街道图</button>
+              <button class="layer-btn is-active" id="layerSatelliteBtn" type="button" data-layer="satellite" aria-pressed="true" title="切换到卫星图">卫星图</button>
+            </div>
+            <label class="provider-field">
+              <span class="sr-only">地图接口</span>
+              <select id="mapProviderSelect" class="provider-select" aria-label="地图接口" title="切换地图接口"></select>
+            </label>
+            <label class="map-lock-zoom" title="锁定当前地图缩放比例，切换照片时仅移动中心点">
+              <input type="checkbox" id="mapLockZoomCheck" />
+              <span>锁定比例</span>
+            </label>
+          </div>
+          <div class="map-search" id="mapSearchBox">
+            <select id="mapSearchEngine" class="map-search-engine" aria-label="搜索服务" title="选择地点搜索服务">
+              <option value="nominatim">OSM</option>
+              <option value="tianditu">天地图</option>
+            </select>
+            <input
+              type="text"
+              id="mapSearchInput"
+              class="map-search-input"
+              placeholder="搜索地点…"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="搜索地点"
+            />
+            <button type="button" id="mapSearchBtn" class="map-search-btn" title="搜索地点">搜索</button>
+            <div class="map-search-dropdown" id="mapSearchDropdown" hidden></div>
+          </div>
+        </header>
+
+        <div class="map-viewport" id="mapViewport">
+          <!-- Leaflet 容器 -->
+          <div class="leaflet-map" id="leafletMap" role="application" aria-label="交互式地图"></div>
+
+          <!-- 当前照片位置卡片 -->
+          <div class="map-spotlight" id="mapSpotlight" aria-live="polite">
+            <div class="spotlight-kicker">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="mapSpotKicker">当前照片位置</span>
+            </div>
+            <div class="spotlight-title" id="mapSpotTitle">—</div>
+            <div class="spotlight-coords" id="mapSpotCoords">—</div>
+          </div>
+
+          <!-- 含 GPS 照片统计 -->
+          <div class="map-chip">
+            <svg class="icon"><use href="#i-route"/></svg>
+            <span id="mapChipText">—</span>
+          </div>
+
+          <!-- 左下：数据来源与坐标系说明 -->
+          <div class="map-corner-left">
+            <div class="map-note">
+              <svg class="icon"><use href="#i-info"/></svg>
+              <span id="mapAttribution">© Esri · World Imagery · WGS-84</span>
+            </div>
+          </div>
+
+          <!-- 右下：缩放与复位 -->
+          <div class="map-corner-right">
+            <span class="zoom-readout" id="zoomReadout">Z11</span>
+            <div class="map-controls" role="group" aria-label="地图缩放控制">
+              <button class="map-control" id="zoomInBtn" type="button" aria-label="放大地图" title="放大">
+                <svg class="icon"><use href="#i-plus"/></svg>
+              </button>
+              <button class="map-control" id="zoomOutBtn" type="button" aria-label="缩小地图" title="缩小">
+                <svg class="icon"><use href="#i-minus"/></svg>
+              </button>
+              <button class="map-control" id="zoomResetBtn" type="button" aria-label="回到当前照片位置" title="回到当前照片位置">
+                <svg class="icon"><use href="#i-locate"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部胶片条 -->
+    <footer class="filmstrip" id="filmstrip" aria-label="图片胶片条">
+      <div
+        class="filmstrip-resizer"
+        id="filmstripResizer"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="调整胶片条高度"
+        aria-valuemin="132"
+        aria-valuemax="560"
+        aria-valuenow="168"
+        tabindex="0"
+        title="上下拖动调整胶片条高度，双击恢复默认"
+      ></div>
+      <div class="filmstrip-head">
+        <div class="filmstrip-title">
+          <span class="filmstrip-mark" aria-hidden="true"></span>
+          <span class="filmstrip-label">胶片条</span>
+          <span class="filmstrip-count" id="filmCount">10 张</span>
+        </div>
+        <div class="filmstrip-tools">
+          <span class="strip-hint">
+            <svg class="icon"><use href="#i-move-h"/></svg>
+            Ctrl / Shift 多选 · 滚轮横向浏览
+          </span>
+          <button class="strip-btn" id="stripPrevBtn" type="button" aria-label="向左滚动画廊" title="向左滚动">
+            <svg class="icon"><use href="#i-chevron-left"/></svg>
+          </button>
+          <button class="strip-btn" id="stripNextBtn" type="button" aria-label="向右滚动画廊" title="向右滚动">
+            <svg class="icon"><use href="#i-chevron-right"/></svg>
+          </button>
+          <button class="strip-btn strip-expand-btn" id="stripExpandBtn" type="button" aria-label="展开胶片条网格" aria-expanded="false" title="展开网格视图" hidden>
+            <svg class="icon"><use id="stripExpandIcon" href="#i-tri-up"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="filmstrip-track" id="filmstripTrack" role="listbox" aria-label="照片列表" aria-multiselectable="true" tabindex="-1"></div>
+      <div class="empty-state empty-state-strip" id="filmstripEmpty" hidden>
+        <span>胶片条为空 · 打开文件夹后显示照片缩略图</span>
+      </div>
+    </footer>
+    <div class="filmstrip-backdrop" id="filmstripBackdrop" hidden></div>
+  </div>
+
+  <div class="map-context-menu" id="mapContextMenu" role="menu" aria-label="地图右键菜单" hidden>
+    <button class="context-menu-item" id="mapContextAssign" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-pin"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">将选中照片添加到该坐标</span>
+        <span class="context-menu-meta" id="mapContextMeta">—</span>
+      </span>
+    </button>
+  </div>
+
+  <div class="map-context-menu filmstrip-context-menu" id="filmstripContextMenu" role="menu" aria-label="胶片条右键菜单" hidden>
+    <button class="context-menu-item" id="filmCtxCopyGps" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-pin"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">复制 GPS 信息</span>
+      </span>
+    </button>
+    <button class="context-menu-item" id="filmCtxPasteGps" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-check"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">粘贴 GPS 信息</span>
+        <span class="context-menu-meta" id="filmCtxPasteMeta">—</span>
+      </span>
+    </button>
+    <button class="context-menu-item" id="filmCtxCancelCopyGps" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-info"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">取消复制</span>
+      </span>
+    </button>
+    <div class="context-menu-sep" id="filmCtxSep" role="separator"></div>
+    <button class="context-menu-item" id="filmCtxInputGps" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-pin"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">输入/修改 GPS 坐标…</span>
+      </span>
+    </button>
+    <button class="context-menu-item context-menu-danger" id="filmCtxClearGps" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-alert"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">清除 GPS 坐标</span>
+      </span>
+    </button>
+  </div>
+
+  <div class="save-progress" id="saveProgress" role="status" aria-live="polite" hidden>
+    <div class="save-progress-head">
+      <span class="save-progress-spinner" aria-hidden="true"></span>
+      <span class="save-progress-text" id="saveProgressText">正在保存 GPS…</span>
+    </div>
+    <div class="save-progress-track">
+      <div class="save-progress-bar" id="saveProgressBar"></div>
+    </div>
+    <button class="save-progress-cancel" id="saveProgressCancel" type="button">取消保存</button>
+  </div>
+
+  <!-- 设置面板（文件 → 设置…） -->
+  <div class="settings-overlay" id="settingsOverlay" hidden>
+    <div class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <header class="settings-head">
+        <div class="settings-heading">
+          <h2 id="settingsTitle">设置</h2>
+          <p>管理地图服务与查询偏好，保存后立即生效</p>
+        </div>
+        <button class="settings-close" id="settingsClose" type="button" aria-label="关闭设置">×</button>
+      </header>
+
+      <div class="settings-tabs" role="tablist" aria-label="设置分类">
+        <button class="settings-tab is-active" id="settingsTabGeneral" type="button" role="tab" data-tab="general" aria-selected="true">通用</button>
+        <button class="settings-tab" id="settingsTabMap" type="button" role="tab" data-tab="map" aria-selected="false">地图服务</button>
+      </div>
+
+      <div class="settings-body">
+        <section class="settings-pane" id="settingsPaneGeneral" data-pane="general" hidden>
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>配置保存路径</h3>
+              <p>决定设置、地图状态与缓存之外的本机配置存放位置</p>
+            </div>
+            <div class="settings-field settings-field-block">
+              <div class="settings-radios" role="radiogroup" aria-label="配置保存路径">
+                <label><input type="radio" name="configPathMode" value="userData" checked /> 系统默认用户目录</label>
+                <label><input type="radio" name="configPathMode" value="portable" /> 程序所在路径（portable 模式）</label>
+              </div>
+            </div>
+            <p class="settings-note" id="configPathNote">切换后会立即迁移配置，下次启动自动沿用；路径信息尚未加载</p>
+            <p class="settings-note">若程序位于 C:\Program Files 等受保护目录，portable 模式可能需要管理员权限才能写入。</p>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>ExifTool 组件</h3>
+              <p>ExifTool 已固定从程序 <code>bin</code> 目录加载，使用常驻进程模式（<code>-stay_open</code>）加速读写</p>
+            </div>
+            <div class="settings-inline-actions">
+              <span class="settings-test-status" id="exifToolStatus">正在检查…</span>
+            </div>
+            <p class="settings-note">如需更新或手动补充，请将 <code>exiftool.exe</code>（或 <code>exiftool(-k).exe</code>）及 <code>exiftool_files</code> 依赖目录放入程序 <code>bin</code> 目录。</p>
+            <p class="settings-note">没有 ExifTool？<a href="https://exiftool.org/" id="exifToolDownloadLink" target="_blank" rel="noopener noreferrer">打开官方下载地址</a></p>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>打开文件夹行为</h3>
+              <p>决定「打开文件夹」对话框的默认目录</p>
+            </div>
+            <div class="settings-field settings-field-block">
+              <div class="settings-radios" role="radiogroup" aria-label="打开文件夹行为">
+                <label><input type="radio" name="folderBehaviorMode" value="last" checked /> 记住上次文件夹</label>
+                <label><input type="radio" name="folderBehaviorMode" value="pictures" /> 始终打开系统图片目录</label>
+                <label><input type="radio" name="folderBehaviorMode" value="custom" /> 始终打开指定文件夹</label>
+              </div>
+            </div>
+            <div class="settings-field settings-field-block">
+              <span>指定文件夹</span>
+              <input type="text" id="setCustomFolderPath" placeholder="选择一个固定文件夹" readonly autocomplete="off" />
+            </div>
+            <div class="settings-inline-actions">
+              <button class="settings-test-btn" id="chooseFolderBtn" type="button">选择文件夹…</button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>预览缓存目录</h3>
+              <p>RAW / DNG 内嵌预览的临时文件存放位置</p>
+            </div>
+            <div class="settings-field settings-field-block">
+              <span>缓存根目录</span>
+              <input type="text" id="setCacheDir" placeholder="系统临时目录" readonly autocomplete="off" />
+            </div>
+            <div class="settings-field settings-field-block">
+              <span>缓存上限</span>
+              <select id="setCacheLimitMb">
+                <option value="512">512 MB</option>
+                <option value="1024">1 GB（默认）</option>
+                <option value="2048">2 GB</option>
+                <option value="5120">5 GB</option>
+                <option value="0">不限制</option>
+              </select>
+            </div>
+            <div class="settings-inline-actions">
+              <button class="settings-test-btn" id="chooseCacheDirBtn" type="button">选择目录…</button>
+              <button class="settings-test-btn" id="clearCacheBtn" type="button">清理缓存</button>
+              <span class="settings-test-status" id="cacheStatus"></span>
+            </div>
+            <p class="settings-note">留空表示使用系统临时目录；关闭文件夹或退出后保留缓存（仅改 EXIF 不重提缩略图），超出上限时按 LRU 自动淘汰。</p>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>网络代理</h3>
+              <p>让底图瓦片请求通过 HTTP / HTTPS / SOCKS 代理访问，支持用户名与密码验证</p>
+            </div>
+            <label class="settings-toggle-row">
+              <span class="settings-toggle-text">
+                <strong>启用代理</strong>
+                <small>关闭时使用系统默认网络设置</small>
+              </span>
+              <input type="checkbox" id="setProxyEnabled" /><span class="settings-switch" aria-hidden="true"></span>
+            </label>
+            <div class="settings-field settings-field-block">
+              <span>代理地址</span>
+              <input type="text" id="setProxyUrl" placeholder="例如：http://127.0.0.1:7890" autocomplete="off" />
+            </div>
+            <div class="settings-grid">
+              <label class="settings-field">
+                <span>用户名（可选）</span>
+                <input type="text" id="setProxyUser" placeholder="留空表示无需验证" autocomplete="off" />
+              </label>
+              <label class="settings-field">
+                <span>密码（可选）</span>
+                <input type="password" id="setProxyPass" placeholder="留空表示无密码" autocomplete="off" />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-pane" id="settingsPaneMap" data-pane="map" hidden>
+          <!-- 区块 1：默认服务商与图层 -->
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>默认服务商与图层</h3>
+              <p>决定启动时使用的底图与初始定位行为</p>
+            </div>
+            <div class="settings-grid">
+              <label class="settings-field">
+                <span>默认底图</span>
+                <select id="setDefaultProvider"></select>
+              </label>
+              <label class="settings-field">
+                <span>默认图层</span>
+                <select id="setDefaultLayer">
+                  <option value="street">街道图</option>
+                  <option value="satellite">卫星图</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="settings-field settings-field-block">
+              <span>启动定位方式</span>
+              <div class="settings-radios" role="radiogroup" aria-label="启动定位方式">
+                <label><input type="radio" name="startupLocation" value="restore" checked /> 恢复上次关闭时的位置</label>
+                <label><input type="radio" name="startupLocation" value="ip" /> 自动 IP 定位</label>
+                <label><input type="radio" name="startupLocation" value="timezone" /> 计算机时区内的固定城市</label>
+              </div>
+            </div>
+
+            <label class="settings-toggle-row">
+              <span class="settings-toggle-text">
+                <strong>自动切换国内外底图</strong>
+                <small>选中中国境内照片时切到国内源，境外照片切到国际源</small>
+              </span>
+              <input type="checkbox" id="setAutoSwitchRegion" checked /><span class="settings-switch" aria-hidden="true"></span>
+            </label>
+
+            <div class="settings-grid" id="regionProviderFields">
+              <label class="settings-field">
+                <span>国内默认底图</span>
+                <select id="setDomesticProvider"></select>
+              </label>
+              <label class="settings-field">
+                <span>国外默认底图</span>
+                <select id="setOverseasProvider"></select>
+              </label>
+            </div>
+
+            <label class="settings-toggle-row">
+              <span class="settings-toggle-text">
+                <strong>自动坐标系纠偏</strong>
+                <small>切换国内源时启用 WGS-84 ↔ GCJ-02 转换</small>
+              </span>
+              <input type="checkbox" id="setAutoGcj" checked /><span class="settings-switch" aria-hidden="true"></span>
+            </label>
+            <div class="settings-badge" id="settingsCrsBadge">当前：国内源使用 GCJ-02 纠偏</div>
+          </div>
+
+          <!-- 区块 2：内置免费底图 -->
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>内置免费底图</h3>
+              <p>控制哪些源出现在主界面右上角的下拉菜单中；关闭后仍可在设置中重新启用</p>
+            </div>
+            <div class="settings-source-list">
+              <label class="settings-source-row"><span><strong>Esri / ArcGIS</strong><small>WGS-84 · 街道 / 卫星</small></span><input type="checkbox" id="setEnableEsri" checked /><span class="settings-switch" aria-hidden="true"></span></label>
+              <label class="settings-source-row"><span><strong>OpenStreetMap</strong><small>WGS-84 · 街道</small></span><input type="checkbox" id="setEnableOsm" checked /><span class="settings-switch" aria-hidden="true"></span></label>
+              <label class="settings-source-row"><span><strong>高德地图</strong><small>GCJ-02 · 街道 / 卫星</small></span><input type="checkbox" id="setEnableAmap" checked /><span class="settings-switch" aria-hidden="true"></span></label>
+              <label class="settings-source-row"><span><strong>腾讯地图</strong><small>GCJ-02 · 街道 / 卫星</small></span><input type="checkbox" id="setEnableTencent" checked /><span class="settings-switch" aria-hidden="true"></span></label>
+            </div>
+          </div>
+
+          <!-- 区块 3：扩展地图接口 -->
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>扩展地图接口</h3>
+              <p>可选填 Key 或自定义瓦片；默认折叠，按需展开</p>
+            </div>
+
+            <details class="settings-card" id="tiandituCard">
+              <summary><span class="settings-card-title">天地图（Tianditu）</span><span class="settings-card-desc">个人开发者免费 Token · 接近 WGS-84</span></summary>
+              <div class="settings-card-body">
+                <label class="settings-toggle-row">
+                  <span class="settings-toggle-text"><strong>启用天地图</strong><small>启用后出现在主界面接口下拉菜单</small></span>
+                  <input type="checkbox" id="setTiandituEnabled" /><span class="settings-switch" aria-hidden="true"></span>
+                </label>
+                <label class="settings-field settings-field-block">
+                  <span>Token (tk)</span>
+                  <input type="text" id="setTiandituToken" placeholder="在天地图开发者平台申请" autocomplete="off" />
+                </label>
+                <div class="settings-inline-actions">
+                  <button class="settings-test-btn" id="testTiandituBtn" type="button">测试连接</button>
+                  <span class="settings-test-status" id="tiandituTestStatus"></span>
+                </div>
+              </div>
+            </details>
+
+            <details class="settings-card" id="mapboxCard">
+              <summary><span class="settings-card-title">Mapbox</span><span class="settings-card-desc">月度免费额度 · 需 Access Token</span></summary>
+              <div class="settings-card-body">
+                <label class="settings-toggle-row">
+                  <span class="settings-toggle-text"><strong>启用 Mapbox</strong><small>使用标准 XYZ 瓦片，无需额外 SDK</small></span>
+                  <input type="checkbox" id="setMapboxEnabled" /><span class="settings-switch" aria-hidden="true"></span>
+                </label>
+                <label class="settings-field settings-field-block">
+                  <span>Access Token</span>
+                  <input type="text" id="setMapboxToken" placeholder="pk.eyJ1..." autocomplete="off" />
+                </label>
+                <label class="settings-field settings-field-block">
+                  <span>样式 / 图层</span>
+                  <select id="setMapboxStyle">
+                    <option value="streets-v11">Streets（街道）</option>
+                    <option value="satellite-v9">Satellite（卫星）</option>
+                    <option value="outdoors-v11">Outdoors（户外）</option>
+                    <option value="light-v10">Light（浅色）</option>
+                    <option value="dark-v10">Dark（深色）</option>
+                  </select>
+                </label>
+                <p class="settings-note">超额可能计费，请注意免费额度与绑卡设置。</p>
+              </div>
+            </details>
+
+            <details class="settings-card" id="customXyzCard">
+              <summary><span class="settings-card-title">自定义 XYZ 瓦片</span><span class="settings-card-desc">万能兜底 · 支持私有或第三方服务</span></summary>
+              <div class="settings-card-body">
+                <label class="settings-toggle-row">
+                  <span class="settings-toggle-text"><strong>启用自定义瓦片</strong><small>填写名称与 URL 模板后即可接入</small></span>
+                  <input type="checkbox" id="setCustomEnabled" /><span class="settings-switch" aria-hidden="true"></span>
+                </label>
+                <label class="settings-field settings-field-block">
+                  <span>名称</span>
+                  <input type="text" id="setCustomName" placeholder="例如：我的瓦片服务" autocomplete="off" />
+                </label>
+                <label class="settings-field settings-field-block">
+                  <span>瓦片 URL 模板</span>
+                  <input type="text" id="setCustomUrl" placeholder="https://example.com/{z}/{x}/{y}.png" autocomplete="off" />
+                </label>
+                <label class="settings-field settings-field-block">
+                  <span>坐标系</span>
+                  <select id="setCustomCrs">
+                    <option value="wgs84">WGS-84</option>
+                    <option value="gcj02">GCJ-02</option>
+                  </select>
+                </label>
+                <p class="settings-note">URL 需包含 {z}、{x}、{y} 占位符；如服务需要子域名，可直接写进模板。</p>
+              </div>
+            </details>
+          </div>
+
+          <!-- 区块 4：海拔查询与网络 -->
+          <div class="settings-section">
+            <div class="settings-section-head">
+              <h3>海拔查询与网络</h3>
+              <p>控制地图右键菜单中的地面海拔查询行为</p>
+            </div>
+            <label class="settings-toggle-row">
+              <span class="settings-toggle-text"><strong>自动查询地面海拔</strong><small>右键菜单弹出时在线请求，失败则显示「海拔未知」</small></span>
+              <input type="checkbox" id="setElevationAuto" checked /><span class="settings-switch" aria-hidden="true"></span>
+            </label>
+            <div class="settings-grid">
+              <label class="settings-field">
+                <span>海拔服务源</span>
+                <select id="setElevationSource">
+                  <option value="auto">自动回退（Open-Meteo → OpenTopoData）</option>
+                  <option value="open-meteo">Open-Meteo</option>
+                  <option value="opentopodata">OpenTopoData</option>
+                </select>
+              </label>
+              <label class="settings-field">
+                <span>请求超时（毫秒）</span>
+                <input type="number" id="setElevationTimeout" min="500" max="15000" step="100" value="3500" />
+              </label>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="settings-foot">
+        <span class="settings-hint" id="settingsHint">设置保存在本机，不会上传</span>
+        <button class="settings-btn" id="settingsResetTab" type="button">恢复默认</button>
+        <button class="settings-btn" id="settingsCancel" type="button">取消</button>
+        <button class="settings-btn settings-btn-primary" id="settingsSave" type="button">保存</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 输入/修改 GPS 坐标对话框 -->
+  <div class="settings-overlay gps-input-overlay" id="gpsInputOverlay" hidden>
+    <div class="gps-input-dialog" role="dialog" aria-modal="true" aria-labelledby="gpsInputTitle">
+      <header class="settings-head">
+        <div class="settings-heading">
+          <h2 id="gpsInputTitle">输入 / 修改 GPS 坐标</h2>
+          <p id="gpsInputSubtitle">为选中照片设置未落盘的临时 GPS 坐标（支持撤销 / 重做）</p>
+        </div>
+        <button class="settings-close" id="gpsInputClose" type="button" aria-label="关闭">×</button>
+      </header>
+      <div class="gps-input-body">
+        <div class="settings-grid">
+          <label class="settings-field">
+            <span>纬度（-90 ~ 90）</span>
+            <input type="number" id="gpsInputLat" step="any" placeholder="例如：30.25124" autocomplete="off" />
+          </label>
+          <label class="settings-field">
+            <span>经度（-180 ~ 180）</span>
+            <input type="number" id="gpsInputLng" step="any" placeholder="例如：120.14986" autocomplete="off" />
+          </label>
+        </div>
+        <label class="settings-field settings-field-block">
+          <span>海拔（米，可选）</span>
+          <input type="number" id="gpsInputAlt" step="any" placeholder="留空表示不设置海拔" autocomplete="off" />
+        </label>
+        <p class="gps-input-error" id="gpsInputError" role="alert" hidden></p>
+      </div>
+      <footer class="settings-foot">
+        <button class="settings-btn" id="gpsInputCancel" type="button">取消</button>
+        <button class="settings-btn settings-btn-primary" id="gpsInputConfirm" type="button">确认</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 扫描大文件夹时的 Loading 遮罩，由主进程在开始解析前通知显示 -->
+  <div class="loading-overlay" id="loadingOverlay" role="status" aria-live="polite" hidden>
+    <div class="loading-card">
+      <span class="loading-spinner" aria-hidden="true"></span>
+      <div class="loading-title" id="loadingTitle">正在读取照片…</div>
+      <div class="loading-sub" id="loadingSub">正在解析 EXIF 与预览图，文件较多时可能需要几秒</div>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="map-providers.config.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

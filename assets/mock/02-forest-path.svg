@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <defs>
+    <linearGradient id="bgSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8f0cf"/>
+      <stop offset="0.45" stop-color="#dfe9bd"/>
+      <stop offset="1" stop-color="#a8c79a"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7da477"/>
+      <stop offset="0.55" stop-color="#47755a"/>
+      <stop offset="1" stop-color="#234c3e"/>
+    </linearGradient>
+    <linearGradient id="path" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0dcae"/>
+      <stop offset="0.5" stop-color="#d6b583"/>
+      <stop offset="1" stop-color="#b48d5f"/>
+    </linearGradient>
+    <linearGradient id="ray" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff6c9" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#fff6c9" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fffbe0" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#fff3b8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#243f36"/>
+      <stop offset="0.55" stop-color="#3a5a46"/>
+      <stop offset="1" stop-color="#1d352f"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="800" fill="url(#bgSky)"/>
+  <circle cx="930" cy="70" r="280" fill="url(#glow)"/>
+
+  <!-- 远处林间雾光 -->
+  <g fill="#9dbf95" opacity="0.75">
+    <path d="M0 360 C120 300 240 330 340 286 C440 244 520 310 620 286 C730 260 800 300 900 270 C1010 238 1110 300 1200 268 L1200 520 L0 520 Z"/>
+  </g>
+  <g fill="#7ca57e" opacity="0.8">
+    <path d="M0 430 C120 386 230 420 350 388 C470 356 560 410 680 384 C800 358 920 404 1040 380 C1120 364 1160 386 1200 376 L1200 540 L0 540 Z"/>
+  </g>
+
+  <!-- 光束 -->
+  <g>
+    <polygon points="1060,0 1200,0 640,660 500,640" fill="url(#ray)" opacity="0.8"/>
+    <polygon points="860,0 980,0 520,640 380,610" fill="url(#ray)" opacity="0.55"/>
+    <polygon points="1200,120 1200,260 760,700 650,650" fill="url(#ray)" opacity="0.55"/>
+    <polygon points="700,0 760,0 300,600 240,590" fill="url(#ray)" opacity="0.3"/>
+  </g>
+
+  <!-- 林地 -->
+  <path d="M0 500 C160 470 320 486 470 500 C640 516 820 486 1200 500 L1200 800 L0 800 Z" fill="url(#ground)"/>
+
+  <!-- 林间小路 -->
+  <path d="M498 800 C520 716 576 652 602 584 C624 528 610 484 590 454 L630 454 C660 490 680 542 668 600 C650 674 708 734 770 800 Z" fill="url(#path)"/>
+  <path d="M540 800 C566 716 612 650 632 590 C646 548 640 500 620 462" fill="none" stroke="#fff1c9" stroke-width="10" stroke-linecap="round" opacity="0.35"/>
+  <g fill="#8a6b47" opacity="0.5">
+    <ellipse cx="590" cy="742" rx="34" ry="7"/>
+    <ellipse cx="646" cy="680" rx="24" ry="5"/>
+    <ellipse cx="658" cy="612" rx="16" ry="4"/>
+    <ellipse cx="690" cy="770" rx="28" ry="6"/>
+  </g>
+  <!-- 路面光斑 -->
+  <g fill="#fff3c4">
+    <ellipse cx="592" cy="726" rx="44" ry="12" opacity="0.65"/>
+    <ellipse cx="646" cy="662" rx="30" ry="8" opacity="0.6"/>
+    <ellipse cx="660" cy="598" rx="20" ry="6" opacity="0.55"/>
+    <ellipse cx="618" cy="544" rx="15" ry="5" opacity="0.5"/>
+    <ellipse cx="690" cy="760" rx="36" ry="10" opacity="0.4"/>
+  </g>
+
+  <!-- 中景树干 -->
+  <g fill="url(#trunk)">
+    <path d="M250 500 C258 430 252 350 246 260 L286 260 C286 350 292 430 300 500 Z"/>
+    <path d="M388 492 C394 420 392 340 388 250 L418 250 C420 340 422 420 430 492 Z" opacity="0.9"/>
+    <path d="M800 498 C806 410 800 320 792 220 L832 220 C834 320 840 410 850 498 Z"/>
+    <path d="M944 502 C950 420 944 330 938 250 L978 250 C978 330 982 420 996 502 Z" opacity="0.92"/>
+    <path d="M1100 512 C1112 420 1104 320 1094 230 L1150 230 C1150 320 1152 420 1168 512 Z"/>
+  </g>
+  <!-- 树皮纹理 -->
+  <g fill="none" stroke="#142a26" stroke-width="3" opacity="0.45" stroke-linecap="round">
+    <path d="M266 470 C270 420 266 370 262 320"/>
+    <path d="M812 470 C816 410 810 350 806 290"/>
+    <path d="M958 470 C962 420 958 370 954 310"/>
+    <path d="M1122 476 C1126 420 1122 360 1118 300"/>
+  </g>
+
+  <!-- 树冠 -->
+  <g>
+    <ellipse cx="160" cy="90" rx="290" ry="190" fill="#3d6d57"/>
+    <ellipse cx="470" cy="40" rx="270" ry="160" fill="#4e7f62"/>
+    <ellipse cx="840" cy="50" rx="260" ry="160" fill="#3f7059"/>
+    <ellipse cx="1130" cy="110" rx="250" ry="190" fill="#356350"/>
+    <ellipse cx="690" cy="-10" rx="210" ry="110" fill="#6b9a6d"/>
+    <ellipse cx="280" cy="150" rx="140" ry="70" fill="#548766" opacity="0.8"/>
+    <ellipse cx="1020" cy="170" rx="150" ry="70" fill="#4a7d5f" opacity="0.85"/>
+  </g>
+  <!-- 树叶间漏光 -->
+  <g fill="#fff4c4">
+    <circle cx="760" cy="118" r="9" opacity="0.85"/>
+    <circle cx="824" cy="164" r="5" opacity="0.7"/>
+    <circle cx="700" cy="188" r="4" opacity="0.65"/>
+    <circle cx="918" cy="96" r="6" opacity="0.7"/>
+    <circle cx="558" cy="96" r="4" opacity="0.55"/>
+    <circle cx="1068" cy="206" r="5" opacity="0.6"/>
+  </g>
+
+  <!-- 前景树根与蕨类 -->
+  <path d="M0 620 C110 596 190 620 286 646 C360 666 420 700 450 800 L0 800 Z" fill="#1e4238"/>
+  <path d="M1200 600 C1080 586 1010 626 920 660 C860 682 812 730 790 800 L1200 800 Z" fill="#1c3e36"/>
+  <g fill="none" stroke="#6fa27f" stroke-width="5" stroke-linecap="round">
+    <path d="M120 760 C140 700 176 662 220 636"/>
+    <path d="M160 770 C176 722 204 692 240 672"/>
+    <path d="M90 760 C96 716 110 684 134 660"/>
+    <path d="M1080 760 C1064 700 1030 660 986 636"/>
+    <path d="M1040 772 C1026 724 1000 692 964 672"/>
+    <path d="M1120 764 C1112 720 1096 686 1072 662"/>
+  </g>
+  <g fill="none" stroke="#3d6c59" stroke-width="4" stroke-linecap="round">
+    <path d="M200 760 C226 720 262 694 306 682"/>
+    <path d="M1020 764 C992 724 958 700 918 690"/>
+  </g>
+
+  <!-- 空气中漂浮的光尘 -->
+  <g fill="#fff6cf">
+    <circle cx="560" cy="420" r="4" opacity="0.8"/>
+    <circle cx="720" cy="360" r="3" opacity="0.7"/>
+    <circle cx="648" cy="300" r="2.5" opacity="0.65"/>
+    <circle cx="820" cy="430" r="3.5" opacity="0.55"/>
+    <circle cx="470" cy="340" r="2.5" opacity="0.5"/>
+    <circle cx="750" cy="520" r="3" opacity="0.6"/>
+  </g>
+</svg>

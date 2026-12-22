@@ -1,0 +1,31 @@
+{
+  "name": "futogeo",
+  "productName": "FutoGeo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FutoGeo — 轻量级照片 GPS 地理标记桌面工具",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "keywords": [
+    "electron",
+    "photo",
+    "exif",
+    "gps",
+    "geotagging"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "pngjs": "^7.0.0",
+    "utif": "^3.1.0"
+  }
+}
