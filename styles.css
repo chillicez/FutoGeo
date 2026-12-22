@@ -2877,6 +2877,10 @@ body.is-resizing-filmstrip * {
   cursor: pointer;
 }
 
+.settings-source-row[hidden] {
+  display: none;
+}
+
 .settings-toggle-text,
 .settings-source-row > span:first-child {
   display: flex;

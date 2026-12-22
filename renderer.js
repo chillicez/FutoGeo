@@ -4352,6 +4352,10 @@ function captureSettingsTab(tab = activeSettingsTab) {
   if (!settingsDrafts) return;
   if (tab === 'map') {
     settingsDrafts.map = collectSettingsForm();
+    const providers = getSettingsProviderOptions(settingsDrafts.map);
+    fillProviderSelect(els.setDefaultProvider, providers, settingsDrafts.map.defaultProvider);
+    fillProviderSelect(els.setDomesticProvider, providers, settingsDrafts.map.domesticProvider);
+    fillProviderSelect(els.setOverseasProvider, providers, settingsDrafts.map.overseasProvider);
     updateLockedProviderToggles();
     updateSettingsBadge(settingsDrafts.map);
   } else if (tab === 'general') {
