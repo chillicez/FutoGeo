@@ -1952,6 +1952,171 @@ body.is-resizing-filmstrip * {
   height: 13px;
 }
 
+.strip-load-status {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #2563eb;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.strip-load-status[hidden] {
+  display: none;
+}
+
+.strip-fail-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+}
+
+.strip-fail-wrap[hidden] {
+  display: none;
+}
+
+.strip-fail-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid #fcd34d;
+  border-radius: 999px;
+  background: #fffbeb;
+  color: #b45309;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.strip-fail-badge:hover {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.strip-fail-badge .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.strip-fail-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 125;
+  width: 320px;
+  max-height: 260px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #fcd34d;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 18px 40px -14px rgba(15, 23, 42, 0.3);
+  overflow: hidden;
+}
+
+.strip-fail-popover[hidden] {
+  display: none;
+}
+
+.strip-fail-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+  font-size: 12px;
+  color: #92400e;
+}
+
+.strip-fail-close {
+  border: none;
+  background: transparent;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.strip-fail-close:hover {
+  background: #fde68a;
+}
+
+.strip-fail-list {
+  margin: 0;
+  padding: 6px 10px 8px;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.strip-fail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: #f8fafc;
+  font-size: 11px;
+}
+
+.strip-fail-item strong {
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip-fail-item span {
+  color: #b45309;
+  font-size: 10px;
+}
+
+/* 加载中占位缩略图 */
+.thumb.is-loading {
+  background: linear-gradient(110deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: thumbLoadingShimmer 1.4s ease-in-out infinite;
+}
+
+.thumb.is-loading img {
+  opacity: 0.25;
+}
+
+.thumb.is-loading::after {
+  content: '读取中…';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.thumb.is-loading.has-cached-thumb img {
+  opacity: 0.85;
+}
+
+.thumb.is-loading.has-cached-thumb::after {
+  content: '';
+  display: none;
+}
+
+@keyframes thumbLoadingShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 .strip-btn {
   width: 24px;
   height: 24px;

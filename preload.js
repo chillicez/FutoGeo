@@ -60,6 +60,11 @@ contextBridge.exposeInMainWorld('futoGeo', {
   /** 接收文件夹扫描的分阶段进度（元数据 / 伴生文件 / 预览图）。 */
   onFolderLoadProgress: (callback) => subscribe('folder:load-progress', callback),
 
+  /** 渐进式加载：接收已就绪的照片批次、失败项与加载完成信号。 */
+  onFolderItemBatch: (callback) => subscribe('folder:item-batch', callback),
+  onFolderItemFailed: (callback) => subscribe('folder:item-failed', callback),
+  onFolderLoadComplete: (callback) => subscribe('folder:load-complete', callback),
+
   /** 查询当前是否锁定窗口各区域比例。 */
   getLayoutLocked: () => ipcRenderer.invoke('layout:get-locked'),
 

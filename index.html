@@ -347,6 +347,20 @@
           <span class="filmstrip-count" id="filmCount">10 张</span>
         </div>
         <div class="filmstrip-tools">
+          <span class="strip-load-status" id="stripLoadStatus" hidden></span>
+          <div class="strip-fail-wrap" id="stripFailWrap" hidden>
+            <button class="strip-fail-badge" id="stripFailBadge" type="button" title="点击查看未能载入的文件详情">
+              <svg class="icon"><use href="#i-alert"/></svg>
+              <span id="stripFailText">0 张未能载入</span>
+            </button>
+            <div class="strip-fail-popover" id="stripFailPopover" role="region" aria-label="未能载入的图片列表" hidden>
+              <div class="strip-fail-popover-head">
+                <strong id="stripFailPopoverTitle">未能载入的文件</strong>
+                <button class="strip-fail-close" id="stripFailClose" type="button" aria-label="关闭提示">关闭</button>
+              </div>
+              <ul class="strip-fail-list" id="stripFailList"></ul>
+            </div>
+          </div>
           <span class="strip-hint">
             <svg class="icon"><use href="#i-move-h"/></svg>
             Ctrl / Shift 多选 · 滚轮横向浏览

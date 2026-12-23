@@ -501,6 +501,14 @@ function cacheElements() {
     'filmstripResizer',
     'stripPrevBtn',
     'stripNextBtn',
+    'stripLoadStatus',
+    'stripFailWrap',
+    'stripFailBadge',
+    'stripFailText',
+    'stripFailPopover',
+    'stripFailPopoverTitle',
+    'stripFailClose',
+    'stripFailList',
     'stripExpandBtn',
     'stripExpandIcon',
     'filmstripBackdrop',
@@ -585,10 +593,11 @@ function buildFilmstrip() {
   state.photos.forEach((photo, index) => {
     const loc = photo.location;
     const gps = getPhotoGps(photo);
-    const thumbSrc = photo.thumbnailSrc || photo.src || FALLBACK_PREVIEW;
+    const thumbSrc = photo.thumbnailSrc || photo.src || (photo.loadStatus === 'loading' ? '' : FALLBACK_PREVIEW);
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `thumb${photo.isLocal ? ' is-local' : ''}`;
+    const loadingCls = photo.loadStatus === 'loading' ? ` is-loading${photo.thumbnailSrc ? ' has-cached-thumb' : ''}` : '';
+    button.className = `thumb${photo.isLocal ? ' is-local' : ''}${loadingCls}`;
     button.dataset.index = String(index);
     button.setAttribute('role', 'option');
     button.setAttribute('aria-selected', 'false');
@@ -596,7 +605,7 @@ function buildFilmstrip() {
     button.setAttribute('aria-label', `第 ${index + 1} 张：${photo.title}${placeLabel}`);
 
     const image = document.createElement('img');
-    image.src = thumbSrc;
+    if (thumbSrc) image.src = thumbSrc;
     image.alt = '';
     // 大文件夹下启用懒加载，避免一次性解码全部缩略图造成内存与主线程压力。
     image.loading = 'lazy';
@@ -2295,6 +2304,11 @@ function assignGpsToSelected() {
     showToast('正在保存 GPS，请稍候', 'info', 1800);
     return;
   }
+  if (!isSelectionAllReady()) {
+    showToast('选中的照片仍在读取中，请稍候再赋值 GPS', 'warning', 2600);
+    hideMapContextMenu();
+    return;
+  }
   if (!mapContext || state.photos.length === 0) return;
   const target = {
     latitude: mapContext.latitude,
@@ -2505,9 +2519,28 @@ function syncHistoryState() {
   }
 }
 
+/** 当前选区中所有照片的 GPS 与缩略图是否均已完成加载。 */
+function isSelectionAllReady(indices) {
+  const list = Array.isArray(indices)
+    ? indices
+    : Array.from(state.selectedIndices).filter((i) => i >= 0 && i < state.photos.length);
+  return list.length > 0 && list.every((i) => state.photos[i]?.loadStatus !== 'loading');
+}
+
 /** 计算当前选区下 复制 / 粘贴 / 取消复制 / 清除 GPS 的可用性。 */
 function getSelectionGpsCapabilities() {
   const indices = Array.from(state.selectedIndices).filter((i) => i >= 0 && i < state.photos.length);
+  const allReady = isSelectionAllReady(indices);
+  if (!allReady) {
+    return {
+      canCopy: false,
+      canPaste: false,
+      canCancelCopy: Boolean(copiedGps),
+      canInput: false,
+      canClear: false,
+      indices,
+    };
+  }
   const gpsList = indices.map((i) => getPhotoGps(state.photos[i]));
   const canClear = !busy.save && gpsList.some((gps) => hasValidGps(gps));
   let canCopy = false;
@@ -2913,9 +2946,11 @@ function updateActionState() {
   const tempCount = state.photos.filter((photo) => hasValidGps(photo?.tempGps)).length;
 
   els.openFolderBtn.disabled = busy.open || busy.save;
-  els.saveGpsBtn.disabled = busy.open || busy.save || tempCount === 0;
+  els.saveGpsBtn.disabled = busy.open || busy.save || folderProgressiveLoading || tempCount === 0;
   if (busy.save) {
     els.saveGpsBtn.title = '正在保存 GPS…';
+  } else if (folderProgressiveLoading) {
+    els.saveGpsBtn.title = '正在后台读取照片信息，完成后可保存 GPS';
   } else if (tempCount > 0) {
     els.saveGpsBtn.title = `将 ${tempCount} 张照片的临时坐标写入文件（常规格式与 DNG 写原文件，专有 RAW 写同名 XMP 伴生文件）`;
   } else {
@@ -3436,60 +3471,241 @@ function stepPhoto(delta) {
    业务动作：打开文件夹 / 保存 GPS
    -------------------------------------------------------------------------- */
 
+let folderLoadSessionId = 0;
+let folderProgressiveLoading = false;
+let failedLoadItems = [];
+
+function updateStripLoadStatusUI(text) {
+  if (!els.stripLoadStatus) return;
+  if (!text) {
+    els.stripLoadStatus.hidden = true;
+    els.stripLoadStatus.textContent = '';
+    return;
+  }
+  els.stripLoadStatus.textContent = text;
+  els.stripLoadStatus.hidden = false;
+}
+
+function updateStripFailUI() {
+  if (!els.stripFailWrap || !els.stripFailText || !els.stripFailList) return;
+  const count = failedLoadItems.length;
+  if (count === 0) {
+    els.stripFailWrap.hidden = true;
+    if (els.stripFailPopover) els.stripFailPopover.hidden = true;
+    return;
+  }
+  els.stripFailText.textContent = `${count} 张未能载入`;
+  if (els.stripFailPopoverTitle) els.stripFailPopoverTitle.textContent = `未能载入的文件（${count}）`;
+  els.stripFailList.replaceChildren();
+  for (const item of failedLoadItems) {
+    const li = document.createElement('li');
+    li.className = 'strip-fail-item';
+    const nameEl = document.createElement('strong');
+    nameEl.textContent = item.name || item.path || '未知文件';
+    nameEl.title = item.path || item.name || '';
+    const reasonEl = document.createElement('span');
+    reasonEl.textContent = item.reason || '未能读取或不是有效图片';
+    li.append(nameEl, reasonEl);
+    els.stripFailList.append(li);
+  }
+  els.stripFailWrap.hidden = false;
+}
+
+function clearStripFailUI() {
+  failedLoadItems = [];
+  updateStripFailUI();
+}
+
+function normalizeClientPathKey(filePath) {
+  return String(filePath || '').replace(/\\/g, '/').toLowerCase();
+}
+
+function mapServerImageToPhoto(image, index) {
+  const fileName = String(image.name || `照片 ${index + 1}`);
+  const exif = image.exif || {};
+  const isLoading = image.loadStatus === 'loading';
+  const gps =
+    image.gps && Number.isFinite(image.gps.latitude) && Number.isFinite(image.gps.longitude)
+      ? {
+          latitude: image.gps.latitude,
+          longitude: image.gps.longitude,
+          altitude: Number.isFinite(image.gps.altitude) ? image.gps.altitude : null,
+        }
+      : null;
+  const src = image.previewUrl || (isLoading ? '' : image.url || FALLBACK_PREVIEW);
+  const thumbnailSrc = image.thumbnailUrl || (isLoading ? '' : src);
+
+  return {
+    id: `local-${index + 1}`,
+    title: stripExtension(fileName),
+    fileName,
+    filePath: image.path || null,
+    src,
+    thumbnailSrc,
+    previewKind: image.previewKind || 'original',
+    location: null,
+    gps,
+    gpsSource: image.gpsSource || null,
+    tempGps: null,
+    hasGps: Boolean(gps),
+    isLocal: true,
+    loadStatus: isLoading ? 'loading' : 'ready',
+    modifiedAt: formatDateTime(image.modifiedAt),
+    takenAt: exif.takenAt || '—',
+    camera: exif.camera || '—',
+    lens: exif.lens || '—',
+    aperture: exif.aperture || '—',
+    shutter: exif.shutter || '—',
+    iso: exif.iso || '—',
+    focal: exif.focal || '—',
+    dimensions: exif.dimensions || '—',
+    fileType: exif.fileType || '',
+    fileSize: formatBytes(exif.fileSizeBytes ?? image.size),
+  };
+}
+
+function applyProgressiveItemBatch(payload) {
+  if (!payload || payload.sessionId !== folderLoadSessionId) return;
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (items.length === 0) return;
+
+  const byKey = new Map();
+  state.photos.forEach((photo, index) => byKey.set(normalizeClientPathKey(photo.filePath), index));
+
+  let selectedTouched = false;
+  for (const incoming of items) {
+    const idx = byKey.get(normalizeClientPathKey(incoming?.path));
+    if (idx === undefined) continue;
+    const old = state.photos[idx];
+    const mapped = mapServerImageToPhoto(incoming, idx);
+    mapped.tempGps = old?.tempGps || null;
+    mapped.loadStatus = 'ready';
+    state.photos[idx] = mapped;
+
+    const btn = els.filmstripTrack.children[idx];
+    if (btn) {
+      btn.classList.remove('is-loading', 'has-cached-thumb');
+      const img = btn.querySelector('img');
+      if (img && mapped.thumbnailSrc) img.src = mapped.thumbnailSrc;
+      syncThumbPin(btn, mapped);
+    }
+    if (state.selectedIndices.has(idx) || idx === state.selectedIndex) selectedTouched = true;
+  }
+
+  if (payload.total > 0) {
+    updateStripLoadStatusUI(`正在载入 ${Math.min(payload.current || 0, payload.total)} / ${payload.total}…`);
+  }
+  if (selectedTouched) {
+    updateSelection({ animatePreview: false, scrollThumb: false, focusMap: true });
+  } else {
+    syncHistoryState();
+  }
+}
+
+function applyProgressiveItemFailed(payload) {
+  if (!payload || payload.sessionId !== folderLoadSessionId) return;
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (items.length === 0) return;
+
+  const failedKeys = new Set(items.map((item) => normalizeClientPathKey(item.path)));
+  failedLoadItems.push(...items);
+
+  // 保存按路径映射的选中与主选中引用，移除失败项后安全重建索引。
+  const oldPrimaryPath = normalizeClientPathKey(state.photos[state.selectedIndex]?.filePath);
+  const oldSelectedPaths = new Set(
+    Array.from(state.selectedIndices)
+      .map((i) => normalizeClientPathKey(state.photos[i]?.filePath))
+      .filter(Boolean)
+  );
+  const oldAnchorPath = normalizeClientPathKey(state.photos[state.selectionAnchor]?.filePath);
+  const oldPathByIndex = state.photos.map((photo) => normalizeClientPathKey(photo?.filePath));
+
+  state.photos = state.photos.filter((photo) => !failedKeys.has(normalizeClientPathKey(photo?.filePath)));
+
+  if (state.photos.length === 0) {
+    setEmptyState();
+    updateStripFailUI();
+    return;
+  }
+
+  const newIndexByPath = new Map(state.photos.map((photo, idx) => [normalizeClientPathKey(photo?.filePath), idx]));
+  const remapHistory = (stack) =>
+    stack
+      .map((entry) => ({
+        ...entry,
+        items: entry.items
+          .map((item) => {
+            const p = oldPathByIndex[item.index];
+            const nextIdx = p ? newIndexByPath.get(p) : undefined;
+            return nextIdx === undefined ? null : { ...item, index: nextIdx };
+          })
+          .filter(Boolean),
+      }))
+      .filter((entry) => entry.items.length > 0);
+  history.undoStack = remapHistory(history.undoStack);
+  history.redoStack = remapHistory(history.redoStack);
+
+  const nextSelected = new Set();
+  oldSelectedPaths.forEach((p) => {
+    const ni = newIndexByPath.get(p);
+    if (ni !== undefined) nextSelected.add(ni);
+  });
+  let nextPrimary = newIndexByPath.get(oldPrimaryPath);
+  if (nextPrimary === undefined) nextPrimary = 0;
+  if (nextSelected.size === 0) nextSelected.add(nextPrimary);
+
+  state.selectedIndices = nextSelected;
+  state.selectedIndex = nextPrimary;
+  state.selectionAnchor = newIndexByPath.get(oldAnchorPath) ?? nextPrimary;
+
+  buildFilmstrip();
+  updateSelection({ animatePreview: false, scrollThumb: false, focusMap: false });
+  updateStripFailUI();
+  if (payload.total > 0) {
+    updateStripLoadStatusUI(`正在载入 ${Math.min(payload.current || 0, payload.total)} / ${payload.total}…`);
+  }
+}
+
+function handleProgressiveLoadComplete(payload) {
+  if (!payload || payload.sessionId !== folderLoadSessionId) return;
+  folderProgressiveLoading = false;
+  updateStripLoadStatusUI('');
+  if (Array.isArray(payload.failedItems) && payload.failedItems.length > 0 && failedLoadItems.length === 0) {
+    failedLoadItems = payload.failedItems;
+    updateStripFailUI();
+  }
+  updateActionState();
+  syncHistoryState();
+  if (payload.folderPath && state.photos.length > 0) {
+    void checkAndRestoreGpsDraft(payload.folderPath);
+  }
+}
+
 function loadLocalFolder(result) {
   draftCheckToken += 1;
   if (gpsDraftSaveTimer) {
     window.clearTimeout(gpsDraftSaveTimer);
     gpsDraftSaveTimer = 0;
   }
+  clearStripFailUI();
+  const isProgressive = Boolean(result.progressive);
+  folderLoadSessionId = Number(result.sessionId) || 0;
+  folderProgressiveLoading = isProgressive;
+
   const images = Array.isArray(result.images) ? result.images : [];
 
   state.mode = 'local';
   state.albumName = result.folderName || '本地文件夹';
-  state.photos = images.map((image, index) => {
-    const fileName = String(image.name || `照片 ${index + 1}`);
-    const exif = image.exif || {};
-    const gps =
-      image.gps && Number.isFinite(image.gps.latitude) && Number.isFinite(image.gps.longitude)
-        ? {
-            latitude: image.gps.latitude,
-            longitude: image.gps.longitude,
-            altitude: Number.isFinite(image.gps.altitude) ? image.gps.altitude : null,
-          }
-        : null;
-    const src = image.previewUrl || image.url || FALLBACK_PREVIEW;
-    const thumbnailSrc = image.thumbnailUrl || src;
-
-    return {
-      id: `local-${index + 1}`,
-      title: stripExtension(fileName),
-      fileName,
-      filePath: image.path || null,
-      src,
-      thumbnailSrc,
-      previewKind: image.previewKind || 'original',
-      location: null,
-      gps,
-      gpsSource: image.gpsSource || null,
-      tempGps: null,
-      hasGps: Boolean(gps),
-      isLocal: true,
-      modifiedAt: formatDateTime(image.modifiedAt),
-      takenAt: exif.takenAt || '—',
-      camera: exif.camera || '—',
-      lens: exif.lens || '—',
-      aperture: exif.aperture || '—',
-      shutter: exif.shutter || '—',
-      iso: exif.iso || '—',
-      focal: exif.focal || '—',
-      dimensions: exif.dimensions || '—',
-      fileType: exif.fileType || '',
-      fileSize: formatBytes(exif.fileSizeBytes ?? image.size),
-    };
-  });
+  state.photos = images.map((image, index) => mapServerImageToPhoto(image, index));
   state.selectedIndex = 0;
   state.selectedIndices = new Set([0]);
   state.selectionAnchor = 0;
+
+  if (isProgressive && images.length > 0) {
+    updateStripLoadStatusUI(`正在载入 0 / ${images.length}…`);
+  } else {
+    updateStripLoadStatusUI('');
+  }
 
   // 打开新文件夹会替换照片列表：清空之前的临时 GPS 赋值与撤销 / 重做历史。
   // 暂缓草稿写入，防止在检查并提示恢复未保存草稿前误删草稿文件。
@@ -3504,7 +3720,7 @@ function loadLocalFolder(result) {
     suppressDraftSave = false;
   }
   window.requestAnimationFrame(updateStripButtons);
-  if (result.folderPath && !result.stats) {
+  if (result.folderPath && !result.stats && !isProgressive) {
     void checkAndRestoreGpsDraft(result.folderPath);
   }
 }
@@ -3516,6 +3732,9 @@ function hasUnsavedGps() {
 
 /** 把界面切换到「没有打开文件夹」的空状态，并清空预览 / EXIF / 胶片条 / 地图 Marker。 */
 function setEmptyState() {
+  folderProgressiveLoading = false;
+  folderLoadSessionId = 0;
+  updateStripLoadStatusUI('');
   setFilmstripExpanded(false);
   state.mode = 'empty';
   state.albumName = '未打开文件夹';
@@ -3592,6 +3811,7 @@ async function handleCloseFolder() {
       return;
     }
     setEmptyState();
+    clearStripFailUI();
     clearGpsDraftNow();
     showToast('已关闭文件夹', 'success', 2400);
   } catch (error) {
@@ -4665,6 +4885,22 @@ function bindEvents() {
   els.stripPrevBtn.addEventListener('click', () => scrollFilmstrip(-1));
   els.stripNextBtn.addEventListener('click', () => scrollFilmstrip(1));
   els.stripExpandBtn?.addEventListener('click', () => setFilmstripExpanded(!filmstripExpanded));
+  els.stripFailBadge?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (els.stripFailPopover) els.stripFailPopover.hidden = !els.stripFailPopover.hidden;
+  });
+  els.stripFailClose?.addEventListener('click', () => {
+    clearStripFailUI();
+  });
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (els.stripFailPopover && !els.stripFailPopover.hidden && !els.stripFailWrap?.contains(event.target)) {
+        els.stripFailPopover.hidden = true;
+      }
+    },
+    true
+  );
   els.filmstripBackdrop?.addEventListener('click', () => setFilmstripExpanded(false));
   els.filmstripTrack.addEventListener('scroll', updateStripButtons, { passive: true });
 
@@ -4892,6 +5128,12 @@ function bindEvents() {
       return;
     }
 
+    if (event.key === 'Escape' && els.stripFailPopover && !els.stripFailPopover.hidden) {
+      event.preventDefault();
+      els.stripFailPopover.hidden = true;
+      return;
+    }
+
     if (event.key === 'Escape' && els.mapContextMenu && !els.mapContextMenu.hidden) {
       event.preventDefault();
       hideMapContextMenu();
@@ -5009,6 +5251,9 @@ function bindEvents() {
     const unsubscribeSaveProgress = api.onGpsSaveProgress?.((payload) => showSaveProgress(payload));
     const unsubscribeFolderLoad = api.onFolderLoadStart?.((payload) => showFolderLoading(payload));
     const unsubscribeFolderProgress = api.onFolderLoadProgress?.((payload) => updateFolderLoadingProgress(payload));
+    const unsubscribeItemBatch = api.onFolderItemBatch?.((payload) => applyProgressiveItemBatch(payload));
+    const unsubscribeItemFailed = api.onFolderItemFailed?.((payload) => applyProgressiveItemFailed(payload));
+    const unsubscribeLoadComplete = api.onFolderLoadComplete?.((payload) => handleProgressiveLoadComplete(payload));
     els.saveProgressCancel?.addEventListener('click', () => {
       if (!busy.save || els.saveProgressCancel.disabled) return;
       els.saveProgressCancel.disabled = true;
@@ -5036,6 +5281,9 @@ function bindEvents() {
       unsubscribeSaveProgress?.();
       unsubscribeFolderLoad?.();
       unsubscribeFolderProgress?.();
+      unsubscribeItemBatch?.();
+      unsubscribeItemFailed?.();
+      unsubscribeLoadComplete?.();
     });
 
     // 页面重新加载后同步主进程中的「锁定窗口比例」状态。
