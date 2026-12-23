@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "build:win": "electron-builder --win --x64"
+    "build:win": "electron-builder --win zip --x64"
   },
   "build": {
     "appId": "com.futogeo.app",
@@ -35,21 +35,14 @@
     "win": {
       "target": [
         {
-          "target": "nsis",
+          "target": "zip",
           "arch": [
             "x64"
           ]
         }
       ],
       "icon": "assets/icon.png",
-      "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}"
     }
   },
   "keywords": [

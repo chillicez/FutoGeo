@@ -1,0 +1,56 @@
+name: Build & Release Windows Portable
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-win-portable:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Windows portable package (without ExifTool)
+        run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: List build output
+        shell: pwsh
+        run: Get-ChildItem dist | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,2)}}
+
+      - name: Upload portable artifact (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FutoGeo-win-x64-portable
+          path: dist/*-portable.zip
+          if-no-files-found: error
+
+      - name: Create or update GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*-portable.zip
+          generate_release_notes: true
+          body: |
+            ### 使用说明（免安装 Portable 版）
+            - 下载并解压 `FutoGeo-*-win-x64-portable.zip` 到任意固定目录，直接运行 `FutoGeo.exe` 即可使用。
+            - 出于分发与授权考虑，本压缩包**不包含** ExifTool 二进制组件。请从 [ExifTool 官网](https://exiftool.org/) 下载 Windows 版本，并将 `exiftool.exe`（或 `exiftool(-k).exe`）及 `exiftool_files/` 放入解压目录的 `bin/` 文件夹中。
+            - 如在「设置 → 通用」中启用 portable 模式，配置与数据将存放在 `FutoGeo.exe` 同级 `FutoGeo-data/` 目录中。
