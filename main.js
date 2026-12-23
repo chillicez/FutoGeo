@@ -990,7 +990,8 @@ class ExifToolDaemon {
   constructor() {
     this.child = null;
     this.executable = '';
-    this.stdoutBuf = Buffer.alloc(0);
+    this.stdoutChunks = [];
+    this.stdoutTail = Buffer.alloc(0);
     this.stderrChunks = [];
     this.seq = 0;
     this.current = null;
@@ -1009,14 +1010,19 @@ class ExifToolDaemon {
     });
     this.child = child;
     this.executable = executable;
-    this.stdoutBuf = Buffer.alloc(0);
+    this.stdoutChunks = [];
+    this.stdoutTail = Buffer.alloc(0);
     this.stderrChunks = [];
     activeExifToolChildren.add(child);
 
     child.stdout.on('data', (chunk) => {
       if (this.child !== child) return;
-      this.stdoutBuf = Buffer.concat([this.stdoutBuf, chunk]);
-      this.tryResolveCurrent();
+      this.stdoutChunks.push(chunk);
+      // 仅在尾部滑动窗口中查找 {ready<id>}，避免大 RAW 预览提取时反复全量 Buffer.concat（O(n²)）。
+      const mergedTail = this.stdoutTail.length > 0 ? Buffer.concat([this.stdoutTail, chunk]) : chunk;
+      const windowLimit = 128;
+      this.stdoutTail = mergedTail.length > windowLimit ? mergedTail.subarray(mergedTail.length - windowLimit) : mergedTail;
+      this.tryResolveCurrent(mergedTail);
     });
     child.stderr.on('data', (chunk) => {
       if (this.child !== child) return;
@@ -1035,19 +1041,18 @@ class ExifToolDaemon {
     return child;
   }
 
-  tryResolveCurrent() {
+  tryResolveCurrent(tailWindow) {
     const job = this.current;
     if (!job) return;
     const marker = Buffer.from(`{ready${job.id}}`, 'ascii');
-    const idx = this.stdoutBuf.indexOf(marker);
-    if (idx === -1) return;
+    if (tailWindow.indexOf(marker) === -1) return;
 
-    const stdout = this.stdoutBuf.subarray(0, idx);
-    let after = idx + marker.length;
-    while (after < this.stdoutBuf.length && (this.stdoutBuf[after] === 0x0d || this.stdoutBuf[after] === 0x0a)) {
-      after += 1;
-    }
-    this.stdoutBuf = this.stdoutBuf.subarray(after);
+    const full = Buffer.concat(this.stdoutChunks);
+    const idx = full.indexOf(marker);
+    if (idx === -1) return;
+    const stdout = full.subarray(0, idx);
+    this.stdoutChunks = [];
+    this.stdoutTail = Buffer.alloc(0);
     const stderr = Buffer.concat(this.stderrChunks).toString('utf8');
     this.stderrChunks = [];
 
@@ -1065,7 +1070,8 @@ class ExifToolDaemon {
     const job = this.current;
     this.current = null;
     this.child = null;
-    this.stdoutBuf = Buffer.alloc(0);
+    this.stdoutChunks = [];
+    this.stdoutTail = Buffer.alloc(0);
     this.stderrChunks = [];
     if (job) {
       clearTimeout(job.timer);
@@ -1076,7 +1082,8 @@ class ExifToolDaemon {
   forceKill() {
     const child = this.child;
     this.child = null;
-    this.stdoutBuf = Buffer.alloc(0);
+    this.stdoutChunks = [];
+    this.stdoutTail = Buffer.alloc(0);
     this.stderrChunks = [];
     if (child) {
       activeExifToolChildren.delete(child);
@@ -1133,7 +1140,8 @@ class ExifToolDaemon {
           });
         }
         flatArgs.push(`-execute${id}`);
-        this.stdoutBuf = Buffer.alloc(0);
+        this.stdoutChunks = [];
+        this.stdoutTail = Buffer.alloc(0);
         this.stderrChunks = [];
 
         const timer = setTimeout(() => {
@@ -2197,9 +2205,11 @@ async function populateFolderSession(sessionId, folderPath, scannedImages, sende
     if (sessionId !== currentLoadSessionId) return;
     activePreviewDir = previewDir;
 
-    const batchSize = 20;
+    const batchSize = 10;
     for (let start = 0; start < total; start += batchSize) {
       if (sessionId !== currentLoadSessionId) return;
+      // 每批之间主动让出事件循环，保证点击、滚动与 IPC 及时响应。
+      if (start > 0) await new Promise((resolve) => setTimeout(resolve, 0));
       const chunk = scannedImages.slice(start, start + batchSize);
 
       let metadata = [];
@@ -2231,8 +2241,9 @@ async function populateFolderSession(sessionId, folderPath, scannedImages, sende
       const batchReady = [];
       const batchFailed = [];
 
-      await mapWithConcurrency(chunk, PROCESS_CONCURRENCY, async (image) => {
+      await mapWithConcurrency(chunk, 2, async (image) => {
         if (sessionId !== currentLoadSessionId) return;
+        await new Promise((resolve) => setTimeout(resolve, 0));
         const meta = byPath.get(normalizePathKey(image.path)) || byName.get(image.name.toLowerCase()) || null;
         const validCheck = validateImageMeta(meta);
         if (!validCheck.ok) {

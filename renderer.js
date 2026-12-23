@@ -633,7 +633,10 @@ function buildFilmstrip() {
 
     // 根据 GPS 状态在占位空间右下角显示地理信息小图标（普通 / 临时 / 覆盖原坐标）。
     syncThumbPin(button, photo);
-    button.addEventListener('click', (event) => handleThumbClick(index, event));
+    button.addEventListener('click', (event) => {
+      const currentIdx = Number(button.dataset.index);
+      if (Number.isInteger(currentIdx)) handleThumbClick(currentIdx, event);
+    });
 
     els.filmstripTrack.append(button);
   });
@@ -3564,6 +3567,16 @@ function mapServerImageToPhoto(image, index) {
   };
 }
 
+let syncHistoryThrottleTimer = 0;
+
+function scheduleSyncHistoryThrottled() {
+  if (syncHistoryThrottleTimer) return;
+  syncHistoryThrottleTimer = window.setTimeout(() => {
+    syncHistoryThrottleTimer = 0;
+    syncHistoryState();
+  }, 250);
+}
+
 function applyProgressiveItemBatch(payload) {
   if (!payload || payload.sessionId !== folderLoadSessionId) return;
   const items = Array.isArray(payload.items) ? payload.items : [];
@@ -3598,7 +3611,7 @@ function applyProgressiveItemBatch(payload) {
   if (selectedTouched) {
     updateSelection({ animatePreview: false, scrollThumb: false, focusMap: true });
   } else {
-    syncHistoryState();
+    scheduleSyncHistoryThrottled();
   }
 }
 
@@ -3658,7 +3671,19 @@ function applyProgressiveItemFailed(payload) {
   state.selectedIndex = nextPrimary;
   state.selectionAnchor = newIndexByPath.get(oldAnchorPath) ?? nextPrimary;
 
-  buildFilmstrip();
+  // 增量移除失败项 DOM 节点，避免整条 buildFilmstrip() 重绘卡顿。
+  const removedIndices = [];
+  for (let i = 0; i < oldPathByIndex.length; i += 1) {
+    if (failedKeys.has(oldPathByIndex[i])) removedIndices.push(i);
+  }
+  for (let i = removedIndices.length - 1; i >= 0; i -= 1) {
+    els.filmstripTrack.children[removedIndices[i]]?.remove();
+  }
+  Array.from(els.filmstripTrack.children).forEach((btn, idx) => {
+    btn.dataset.index = String(idx);
+    const badge = btn.querySelector('.thumb-index');
+    if (badge) badge.textContent = formatIndex(idx);
+  });
   updateSelection({ animatePreview: false, scrollThumb: false, focusMap: false });
   updateStripFailUI();
   if (payload.total > 0) {
@@ -5359,7 +5384,19 @@ async function init() {
   layoutStateReady = true;
 
   await initMap();
-  buildFilmstrip();
+  // 增量移除失败项 DOM 节点，避免整条 buildFilmstrip() 重绘卡顿。
+  const removedIndices = [];
+  for (let i = 0; i < oldPathByIndex.length; i += 1) {
+    if (failedKeys.has(oldPathByIndex[i])) removedIndices.push(i);
+  }
+  for (let i = removedIndices.length - 1; i >= 0; i -= 1) {
+    els.filmstripTrack.children[removedIndices[i]]?.remove();
+  }
+  Array.from(els.filmstripTrack.children).forEach((btn, idx) => {
+    btn.dataset.index = String(idx);
+    const badge = btn.querySelector('.thumb-index');
+    if (badge) badge.textContent = formatIndex(idx);
+  });
   updateSelection({ animatePreview: false, scrollThumb: false, focusMap: false });
   bindEvents();
   syncHistoryState();
