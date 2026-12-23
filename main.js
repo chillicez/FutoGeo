@@ -41,7 +41,9 @@ const RAW_EXTENSIONS = new Set(['.dng', '.cr2', '.cr3', '.nef', '.arw', '.raf', 
 const SIDECAR_RAW_EXTENSIONS = new Set(['.cr2', '.cr3', '.nef', '.arw', '.raf', '.orf', '.rw2']);
 const TIFF_EXTENSIONS = new Set(['.tif', '.tiff']);
 
-const EXIFTOOL_BIN_DIR = path.join(__dirname, 'bin');
+const EXIFTOOL_BIN_DIR = app.isPackaged
+  ? path.join(path.dirname(process.execPath), 'bin')
+  : path.join(__dirname, 'bin');
 const BUNDLED_EXIFTOOL_PATH = path.join(EXIFTOOL_BIN_DIR, process.platform === 'win32' ? 'exiftool.exe' : 'exiftool');
 const EXIFTOOL_DOWNLOAD_URL = 'https://exiftool.org/';
 const BACKUP_DIRNAME = '.futogeo-backup';

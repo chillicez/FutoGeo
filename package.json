@@ -7,7 +7,50 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dev": "electron . --dev"
+    "dev": "electron . --dev",
+    "build:win": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.futogeo.app",
+    "productName": "FutoGeo",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "index.html",
+      "styles.css",
+      "map-providers.config.js",
+      "assets/icon.png",
+      "vendor/**/*",
+      "package.json",
+      "!bin/**/*",
+      "!photo_test/**/*",
+      "!.workbuddy-ai/**/*",
+      "!docs/**/*",
+      "!assets/mock/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   },
   "keywords": [
     "electron",
@@ -21,7 +64,8 @@
     "node": ">=18"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
