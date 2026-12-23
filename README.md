@@ -77,7 +77,7 @@ npm run dev    # 开发模式（开放重新加载与开发者工具菜单）
 
 ## 开源说明与底图合规
 
-- `main` 分支仅内置 **Esri / ArcGIS** 与 **OpenStreetMap** 免费瓦片配置，不包含任何未经授权的国内商业地图直连地址。
+- 程序仅内置 **Esri / ArcGIS** 与 **OpenStreetMap** 免费瓦片配置，不包含任何未经授权的国内商业地图直连地址。
 - 使用 OpenStreetMap 瓦片及 Nominatim 搜索时请遵守其 [Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) 与 [Nominatim Usage Policy](https://operations.osmfoundation.org/policies/nominatim/)。
 - 国内用户建议在「设置 → 地图服务」中填写个人申请的 **天地图 Token**（自动叠加矢量/影像注记层），或配置合法授权的 **自定义 XYZ 瓦片**。
 
