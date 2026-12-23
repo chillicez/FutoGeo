@@ -5384,19 +5384,7 @@ async function init() {
   layoutStateReady = true;
 
   await initMap();
-  // 增量移除失败项 DOM 节点，避免整条 buildFilmstrip() 重绘卡顿。
-  const removedIndices = [];
-  for (let i = 0; i < oldPathByIndex.length; i += 1) {
-    if (failedKeys.has(oldPathByIndex[i])) removedIndices.push(i);
-  }
-  for (let i = removedIndices.length - 1; i >= 0; i -= 1) {
-    els.filmstripTrack.children[removedIndices[i]]?.remove();
-  }
-  Array.from(els.filmstripTrack.children).forEach((btn, idx) => {
-    btn.dataset.index = String(idx);
-    const badge = btn.querySelector('.thumb-index');
-    if (badge) badge.textContent = formatIndex(idx);
-  });
+  buildFilmstrip();
   updateSelection({ animatePreview: false, scrollThumb: false, focusMap: false });
   bindEvents();
   syncHistoryState();
