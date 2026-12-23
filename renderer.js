@@ -2402,13 +2402,20 @@ function redoGps() {
 
 let gpsDraftSaveTimer = 0;
 let suppressDraftSave = false;
+let draftCheckPending = false;
+let currentFolderPathClient = '';
 let draftCheckToken = 0;
 
 function scheduleSaveGpsDraft() {
-  if (suppressDraftSave || !api?.saveGpsDraft || !api?.clearGpsDraft) return;
+  if (suppressDraftSave || draftCheckPending || folderProgressiveLoading || !api?.saveGpsDraft || !api?.clearGpsDraft) {
+    return;
+  }
+  if (!currentFolderPathClient) return;
   if (gpsDraftSaveTimer) window.clearTimeout(gpsDraftSaveTimer);
+  const folderForTimer = currentFolderPathClient;
   gpsDraftSaveTimer = window.setTimeout(() => {
     gpsDraftSaveTimer = 0;
+    if (draftCheckPending || folderProgressiveLoading || folderForTimer !== currentFolderPathClient) return;
     const items = [];
     state.photos.forEach((photo) => {
       if (!photo?.filePath || !hasValidGps(photo?.tempGps)) return;
@@ -2420,84 +2427,90 @@ function scheduleSaveGpsDraft() {
       });
     });
     if (items.length === 0) {
-      api.clearGpsDraft().catch(() => {});
+      api.clearGpsDraft(folderForTimer).catch(() => {});
       return;
     }
     api.saveGpsDraft({ items }).catch(() => {});
   }, 260);
 }
 
-function clearGpsDraftNow() {
+function clearGpsDraftNow(folderPath = currentFolderPathClient) {
   if (gpsDraftSaveTimer) {
     window.clearTimeout(gpsDraftSaveTimer);
     gpsDraftSaveTimer = 0;
   }
-  api?.clearGpsDraft?.().catch(() => {});
+  if (folderPath) api?.clearGpsDraft?.(folderPath).catch(() => {});
 }
 
 async function checkAndRestoreGpsDraft(folderPath) {
-  if (!folderPath || !api?.loadGpsDraft || state.photos.length === 0) return;
+  if (!folderPath || !api?.loadGpsDraft || state.photos.length === 0) {
+    draftCheckPending = false;
+    return;
+  }
+  draftCheckPending = true;
   const token = ++draftCheckToken;
-  let draft = null;
   try {
-    const res = await api.loadGpsDraft({ folderPath });
-    draft = res?.draft || null;
-  } catch {
-    return;
-  }
-  if (token !== draftCheckToken) return;
-  if (!draft || !Array.isArray(draft.items) || draft.items.length === 0) return;
+    let draft = null;
+    try {
+      const res = await api.loadGpsDraft({ folderPath });
+      draft = res?.draft || null;
+    } catch {
+      return;
+    }
+    if (token !== draftCheckToken) return;
+    if (!draft || !Array.isArray(draft.items) || draft.items.length === 0) return;
 
-  const normalize = (p) => String(p || '').replace(/\\/g, '/').toLowerCase();
-  const byPath = new Map(state.photos.map((photo, index) => [normalize(photo.filePath), { photo, index }]));
-  const matched = [];
-  for (const item of draft.items) {
-    const hit = byPath.get(normalize(item?.filePath));
-    const lat = Number(item?.latitude);
-    const lng = Number(item?.longitude);
-    if (!hit || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-    matched.push({
-      index: hit.index,
-      photo: hit.photo,
-      tempGps: {
-        latitude: lat,
-        longitude: lng,
-        altitude: item?.altitude === null || item?.altitude === undefined ? null : Number(item.altitude),
-      },
+    const normalize = (p) => String(p || '').replace(/\\/g, '/').toLowerCase();
+    const byPath = new Map(state.photos.map((photo, index) => [normalize(photo.filePath), { photo, index }]));
+    const matched = [];
+    for (const item of draft.items) {
+      const hit = byPath.get(normalize(item?.filePath));
+      const lat = Number(item?.latitude);
+      const lng = Number(item?.longitude);
+      if (!hit || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      matched.push({
+        index: hit.index,
+        photo: hit.photo,
+        tempGps: {
+          latitude: lat,
+          longitude: lng,
+          altitude: item?.altitude === null || item?.altitude === undefined ? null : Number(item.altitude),
+        },
+      });
+    }
+    if (matched.length === 0) return;
+
+    let action = 'cancel';
+    try {
+      const confirmRes = await api.confirmRestoreGpsDraft?.({ count: matched.length });
+      action = confirmRes?.action || (confirmRes?.restore ? 'restore' : 'cancel');
+    } catch {
+      action = 'cancel';
+    }
+    if (token !== draftCheckToken) return;
+    if (action === 'discard') {
+      clearGpsDraftNow(folderPath);
+      return;
+    }
+    if (action !== 'restore') {
+      // 取消 / Esc：保留草稿不处理。
+      return;
+    }
+
+    const historyItems = matched.map((m) => ({
+      index: m.index,
+      before: { tempGps: null },
+      after: { tempGps: { ...m.tempGps } },
+    }));
+    matched.forEach((m) => {
+      m.photo.tempGps = { ...m.tempGps };
     });
+    pushHistoryEntry({ label: '恢复未保存的 GPS 草稿', items: historyItems });
+    refreshAfterGpsChange();
+    showToast(`已载入 ${matched.length} 张照片的未保存 GPS 数据`, 'success', 3200);
+  } finally {
+    if (token === draftCheckToken) draftCheckPending = false;
   }
-  if (matched.length === 0) {
-    return;
-  }
-
-  let action = 'cancel';
-  try {
-    const confirmRes = await api.confirmRestoreGpsDraft?.({ count: matched.length });
-    action = confirmRes?.action || (confirmRes?.restore ? 'restore' : 'cancel');
-  } catch {
-    action = 'cancel';
-  }
-  if (token !== draftCheckToken) return;
-  if (action === 'discard') {
-    clearGpsDraftNow();
-    return;
-  }
-  if (action !== 'restore') {
-    // 取消 / Esc：保留草稿不处理。
-    return;
-  }
-
-  const historyItems = matched.map((m) => ({
-    index: m.index,
-    before: { tempGps: null },
-    after: { tempGps: { ...m.tempGps } },
-  }));
-  matched.forEach((m) => {
-    m.photo.tempGps = { ...m.tempGps };
-  });
-  pushHistoryEntry({ label: '恢复未保存的 GPS 草稿', items: historyItems });
-  refreshAfterGpsChange();
-  showToast(`已载入 ${matched.length} 张照片的未保存 GPS 数据`, 'success', 3200);
 }
 
 /** 把临时赋值是否存在、撤销 / 重做及 GPS 复制/粘贴/清除是否可用同步给主进程。 */
@@ -2843,6 +2856,10 @@ function pasteGpsToSelected() {
 
 async function clearSelectedGps() {
   hideFilmstripContextMenu();
+  if (folderProgressiveLoading) {
+    showToast('正在载入照片信息，请等待完成后再清除 GPS', 'warning', 2600);
+    return;
+  }
   if (busy.save || busy.open) return;
   const caps = getSelectionGpsCapabilities();
   if (!caps.canClear) return;
@@ -3636,7 +3653,11 @@ function applyProgressiveItemFailed(payload) {
   state.photos = state.photos.filter((photo) => !failedKeys.has(normalizeClientPathKey(photo?.filePath)));
 
   if (state.photos.length === 0) {
-    setEmptyState();
+    // 渐进加载途中首批全失败时不立即 setEmptyState，避免丢弃后续批次；等 load-complete 统一收口。
+    els.filmstripTrack.replaceChildren();
+    clearActiveMarker();
+    clearSelectionMarkers();
+    updateFilmCount();
     updateStripFailUI();
     return;
   }
@@ -3683,6 +3704,13 @@ function applyProgressiveItemFailed(payload) {
     btn.dataset.index = String(idx);
     const badge = btn.querySelector('.thumb-index');
     if (badge) badge.textContent = formatIndex(idx);
+    const photo = state.photos[idx];
+    if (photo) {
+      const loc = photo.location;
+      const gps = getPhotoGps(photo);
+      const placeLabel = loc ? `，${loc.name}` : gps ? '，含 GPS 信息' : '';
+      btn.setAttribute('aria-label', `第 ${idx + 1} 张：${photo.title}${placeLabel}`);
+    }
   });
   updateSelection({ animatePreview: false, scrollThumb: false, focusMap: false });
   updateStripFailUI();
@@ -3691,19 +3719,33 @@ function applyProgressiveItemFailed(payload) {
   }
 }
 
-function handleProgressiveLoadComplete(payload) {
+async function handleProgressiveLoadComplete(payload) {
   if (!payload || payload.sessionId !== folderLoadSessionId) return;
+  if (syncHistoryThrottleTimer) {
+    window.clearTimeout(syncHistoryThrottleTimer);
+    syncHistoryThrottleTimer = 0;
+  }
   folderProgressiveLoading = false;
   updateStripLoadStatusUI('');
+  if (payload.error) {
+    showToast(`载入文件夹出错：${payload.error}`, 'error', 4200);
+  }
   if (Array.isArray(payload.failedItems) && payload.failedItems.length > 0 && failedLoadItems.length === 0) {
     failedLoadItems = payload.failedItems;
     updateStripFailUI();
   }
-  updateActionState();
-  syncHistoryState();
-  if (payload.folderPath && state.photos.length > 0) {
-    void checkAndRestoreGpsDraft(payload.folderPath);
+  if (state.photos.length === 0) {
+    setEmptyState();
+    updateStripFailUI();
+    return;
   }
+  updateActionState();
+  if (payload.folderPath) {
+    await checkAndRestoreGpsDraft(payload.folderPath);
+  } else {
+    draftCheckPending = false;
+  }
+  syncHistoryState();
 }
 
 function loadLocalFolder(result) {
@@ -3712,10 +3754,16 @@ function loadLocalFolder(result) {
     window.clearTimeout(gpsDraftSaveTimer);
     gpsDraftSaveTimer = 0;
   }
+  if (syncHistoryThrottleTimer) {
+    window.clearTimeout(syncHistoryThrottleTimer);
+    syncHistoryThrottleTimer = 0;
+  }
   clearStripFailUI();
   const isProgressive = Boolean(result.progressive);
   folderLoadSessionId = Number(result.sessionId) || 0;
   folderProgressiveLoading = isProgressive;
+  currentFolderPathClient = result.folderPath || '';
+  draftCheckPending = Boolean(result.folderPath && !result.stats);
 
   const images = Array.isArray(result.images) ? result.images : [];
 
@@ -3757,8 +3805,18 @@ function hasUnsavedGps() {
 
 /** 把界面切换到「没有打开文件夹」的空状态，并清空预览 / EXIF / 胶片条 / 地图 Marker。 */
 function setEmptyState() {
+  if (syncHistoryThrottleTimer) {
+    window.clearTimeout(syncHistoryThrottleTimer);
+    syncHistoryThrottleTimer = 0;
+  }
+  if (gpsDraftSaveTimer) {
+    window.clearTimeout(gpsDraftSaveTimer);
+    gpsDraftSaveTimer = 0;
+  }
   folderProgressiveLoading = false;
   folderLoadSessionId = 0;
+  draftCheckPending = false;
+  currentFolderPathClient = '';
   updateStripLoadStatusUI('');
   setFilmstripExpanded(false);
   state.mode = 'empty';
@@ -3829,7 +3887,9 @@ async function handleCloseFolder() {
   if (!(await confirmBeforeFolderAction('关闭文件夹'))) return;
 
   setBusy('open', true);
+  const closingFolder = currentFolderPathClient;
   try {
+    clearGpsDraftNow(closingFolder);
     const result = await api?.closeFolder?.();
     if (result && result.ok === false) {
       showToast(result.error || '关闭文件夹失败', 'error', 3200);
@@ -3837,7 +3897,6 @@ async function handleCloseFolder() {
     }
     setEmptyState();
     clearStripFailUI();
-    clearGpsDraftNow();
     showToast('已关闭文件夹', 'success', 2400);
   } catch (error) {
     showToast(`关闭文件夹失败：${getErrorMessage(error)}`, 'error');
@@ -3931,12 +3990,16 @@ async function handleOpenFolder() {
     }
 
     loadLocalFolder(result);
-    const gpsCount = images.filter((image) => image.hasGps).length;
-    showToast(
-      `已载入「${result.folderName}」中的 ${images.length} 张照片 · ${gpsCount} 张含 GPS 信息`,
-      'success',
-      3600
-    );
+    if (result.progressive) {
+      showToast(`已打开「${result.folderName}」，共 ${images.length} 张照片，正在后台读取信息…`, 'info', 2800);
+    } else {
+      const gpsCount = images.filter((image) => image.hasGps).length;
+      showToast(
+        `已载入「${result.folderName}」中的 ${images.length} 张照片 · ${gpsCount} 张含 GPS 信息`,
+        'success',
+        3600
+      );
+    }
   } catch (error) {
     showToast(`打开文件夹失败：${getErrorMessage(error)}`, 'error');
   } finally {
@@ -4142,6 +4205,10 @@ async function showSaveResultDialog(payload) {
 }
 
 async function handleSaveGps() {
+  if (folderProgressiveLoading) {
+    showToast('正在载入照片信息，请等待完成后再保存 GPS', 'warning', 2600);
+    return;
+  }
   if (busy.open || busy.save) return;
 
   const items = [];
@@ -4915,7 +4982,7 @@ function bindEvents() {
     if (els.stripFailPopover) els.stripFailPopover.hidden = !els.stripFailPopover.hidden;
   });
   els.stripFailClose?.addEventListener('click', () => {
-    clearStripFailUI();
+    if (els.stripFailPopover) els.stripFailPopover.hidden = true;
   });
   document.addEventListener(
     'pointerdown',

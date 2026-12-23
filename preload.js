@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('futoGeo', {
   /** 保存 / 读取 / 清除未落盘的临时 GPS 草稿。 */
   saveGpsDraft: (payload) => ipcRenderer.invoke('gps:save-draft', payload),
   loadGpsDraft: (payload) => ipcRenderer.invoke('gps:load-draft', payload),
-  clearGpsDraft: () => ipcRenderer.invoke('gps:clear-draft'),
+  clearGpsDraft: (folderPath) => ipcRenderer.invoke('gps:clear-draft', folderPath ? { folderPath } : undefined),
   confirmRestoreGpsDraft: (payload) => ipcRenderer.invoke('gps:confirm-restore-draft', payload),
 
   /** 打开系统文件夹选择框，并返回文件夹内的图片列表。 */

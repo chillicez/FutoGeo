@@ -1048,7 +1048,7 @@ class ExifToolDaemon {
     if (tailWindow.indexOf(marker) === -1) return;
 
     const full = Buffer.concat(this.stdoutChunks);
-    const idx = full.indexOf(marker);
+    const idx = full.lastIndexOf(marker);
     if (idx === -1) return;
     const stdout = full.subarray(0, idx);
     this.stdoutChunks = [];
@@ -1733,10 +1733,12 @@ async function processImage(image, meta, previewDir) {
   let contentHash = '';
   let cacheHit = false;
   if (existing && existing.thumbFile && (!needsPreviewFile || existing.previewFile)) {
-    const thumbFull = path.join(previewDir, existing.thumbFile);
-    const previewFull = existing.previewFile ? path.join(previewDir, existing.previewFile) : '';
+    const thumbFull = safeResolveCacheFile(previewDir, existing.thumbFile) || '';
+    const previewFull = existing.previewFile ? safeResolveCacheFile(previewDir, existing.previewFile) || '' : '';
     const filesExist =
-      fsSync.existsSync(thumbFull) && (!needsPreviewFile || (previewFull && fsSync.existsSync(previewFull)));
+      Boolean(thumbFull) &&
+      fsSync.existsSync(thumbFull) &&
+      (!needsPreviewFile || (Boolean(previewFull) && fsSync.existsSync(previewFull)));
 
     if (filesExist && (Number(existing.orientation) || 0) === orientation) {
       if (existing.size === image.size && existing.modifiedAt === image.modifiedAt) {
@@ -2207,9 +2209,11 @@ async function populateFolderSession(sessionId, folderPath, scannedImages, sende
 
     const batchSize = 10;
     for (let start = 0; start < total; start += batchSize) {
-      if (sessionId !== currentLoadSessionId) return;
-      // 每批之间主动让出事件循环，保证点击、滚动与 IPC 及时响应。
-      if (start > 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      if (sessionId !== currentLoadSessionId) {
+        await saveCacheIndexAsync();
+        return;
+      }
+      if (start > 0) await new Promise((resolve) => setImmediate(resolve));
       const chunk = scannedImages.slice(start, start + batchSize);
 
       let metadata = [];
@@ -2243,7 +2247,6 @@ async function populateFolderSession(sessionId, folderPath, scannedImages, sende
 
       await mapWithConcurrency(chunk, 2, async (image) => {
         if (sessionId !== currentLoadSessionId) return;
-        await new Promise((resolve) => setTimeout(resolve, 0));
         const meta = byPath.get(normalizePathKey(image.path)) || byName.get(image.name.toLowerCase()) || null;
         const validCheck = validateImageMeta(meta);
         if (!validCheck.ok) {
@@ -2292,15 +2295,21 @@ async function populateFolderSession(sessionId, folderPath, scannedImages, sende
       .map((img) => resultByKey.get(normalizePathKey(img.path)))
       .filter(Boolean);
 
-    folderSnapshot = {
-      path: normalizePathKey(folderPath),
-      previewDir: activePreviewDir,
-      images: orderedValid.map((image) => ({
-        path: image.path,
-        signature: buildImageSignature(image),
-        result: image,
-      })),
-    };
+    if (orderedValid.length === 0) {
+      currentFolderPath = '';
+      folderSnapshot = null;
+      activePreviewDir = '';
+    } else {
+      folderSnapshot = {
+        path: normalizePathKey(folderPath),
+        previewDir: activePreviewDir,
+        images: orderedValid.map((image) => ({
+          path: image.path,
+          signature: buildImageSignature(image),
+          result: image,
+        })),
+      };
+    }
 
     folderLoading = false;
     syncFolderMenu();
@@ -2356,14 +2365,14 @@ function sanitizeMapState(payload) {
   if (!payload || typeof payload !== 'object') return null;
   const providerId = typeof payload.providerId === 'string' ? payload.providerId.trim().slice(0, 32) : '';
   const layerType = payload.layerType === 'street' || payload.layerType === 'satellite' ? payload.layerType : '';
-  const latitude = Number(payload.center?.latitude);
-  const longitude = Number(payload.center?.longitude);
-  const zoom = Number(payload.zoom);
+  const latitude = toFiniteNumberOrNull(payload.center?.latitude);
+  const longitude = toFiniteNumberOrNull(payload.center?.longitude);
+  const zoom = toFiniteNumberOrNull(payload.zoom);
 
   if (!providerId || !layerType) return null;
-  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
-  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
-  if (!Number.isFinite(zoom)) return null;
+  if (latitude === null || latitude < -90 || latitude > 90) return null;
+  if (longitude === null || longitude < -180 || longitude > 180) return null;
+  if (zoom === null) return null;
   // 按接口的实际可用范围夹取，与 renderer.js 的 MAP_PROVIDERS.minZoom/maxZoom 保持一致，
   // 避免保存 2/20 这类 Leaflet 永远不会产生的缩放值。
   const range = MAP_PROVIDER_ZOOM[providerId] || MAP_ZOOM_FALLBACK;
@@ -2396,9 +2405,7 @@ async function writeMapState(payload) {
   const state = sanitizeMapState(payload);
   if (!state) return { ok: false, error: '地图状态数据无效' };
   try {
-    const targetPath = getMapStatePath();
-    await fs.mkdir(path.dirname(targetPath), { recursive: true });
-    await fs.writeFile(targetPath, JSON.stringify(state, null, 2), 'utf8');
+    await writeFileAtomic(getMapStatePath(), JSON.stringify(state, null, 2));
     return { ok: true, updatedAt: state.updatedAt };
   } catch (error) {
     return { ok: false, error: `保存地图状态失败：${error instanceof Error ? error.message : String(error)}` };
@@ -2817,6 +2824,9 @@ function registerIpcHandlers() {
     rememberDialogDir(folderPath);
 
     try {
+      // 用户确认切换后立即作废旧加载会话，避免旧后台任务继续占用 ExifTool 队列。
+      currentLoadSessionId += 1;
+      folderLoading = false;
       const scanned = await scanImageFolder(folderPath);
       const sessionId = ++currentLoadSessionId;
       folderLoading = scanned.length > 0;
@@ -3171,6 +3181,9 @@ function registerIpcHandlers() {
   ipcMain.handle('settings:get-cache-stats', async () => getCacheStats());
 
   ipcMain.handle('settings:clear-cache', async () => {
+    if (folderLoading) {
+      return { ok: false, error: '正在载入照片，请等待完成后再清理缓存' };
+    }
     const root = getPreviewRoot();
     let removed = removePreviewSessionDirs(root, { skipActive: true });
     const itemsDir = getCacheItemsDir();
@@ -3401,8 +3414,9 @@ function registerIpcHandlers() {
   ipcMain.handle('location:get-current', async () => resolveIpLocation());
 
   ipcMain.handle('geo:get-elevation', async (_event, payload) => {
-    const latitude = Number(payload?.latitude);
-    const longitude = Number(payload?.longitude);
+    const latitude = toFiniteNumberOrNull(payload?.latitude);
+    const longitude = toFiniteNumberOrNull(payload?.longitude);
+    if (latitude === null || longitude === null) return { ok: false };
     const elevation = await resolveElevation(latitude, longitude);
     if (elevation === null) return { ok: false };
     return { ok: true, elevation: Math.round(elevation * 10) / 10 };
