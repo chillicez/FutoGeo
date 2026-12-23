@@ -27,6 +27,13 @@ cache-index.json
 map-providers.local.js
 map-providers.local.json
 
+# 本地文档与内部审核记录（不入库）
+project.md
+review.md
+todo.md
+migration.md
+review-*.md
+
 # 日志与系统文件
 *.log
 .DS_Store
