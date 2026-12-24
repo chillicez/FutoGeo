@@ -2656,6 +2656,32 @@ body.is-resizing-filmstrip * {
   display: none;
 }
 
+.strip-cancel-load-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  margin-right: 6px;
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  border-radius: 4px;
+  background: rgba(220, 38, 38, 0.06);
+  color: #b91c1c;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.strip-cancel-load-btn:hover {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+.strip-cancel-load-btn[hidden] {
+  display: none;
+}
+
 .strip-fail-wrap {
   position: relative;
   display: inline-flex;
@@ -2859,6 +2885,27 @@ body.is-resizing-filmstrip * {
   background: #aebac8;
 }
 
+.filmstrip-virtual-spacer {
+  position: relative;
+  flex: 0 0 auto;
+  height: 100%;
+  min-height: 100%;
+}
+
+.filmstrip-virtual-spacer > .thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  will-change: transform;
+}
+
+.filmstrip.is-expanded .filmstrip-virtual-spacer {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
 /* 展开的胶片条网格视图（覆盖 80% 程序高度，点击外部空白区域或倒三角收回） */
 .filmstrip-backdrop {
   position: fixed;
@@ -2895,12 +2942,7 @@ body.is-resizing-filmstrip * {
 }
 
 .filmstrip.is-expanded .filmstrip-track {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, var(--thumb-grid-w, 150px));
-  justify-content: start;
-  align-content: start;
-  align-items: start;
-  gap: 8px;
+  display: block;
   max-height: calc(80vh - 56px);
   overflow-x: hidden;
   overflow-y: auto;

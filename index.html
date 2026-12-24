@@ -398,6 +398,7 @@
         </div>
         <div class="filmstrip-tools">
           <span class="strip-load-status" id="stripLoadStatus" hidden></span>
+          <button class="strip-cancel-load-btn" id="stripCancelLoadBtn" type="button" title="停止后台读取，保留已加载的照片" hidden>× 停止</button>
           <div class="strip-fail-wrap" id="stripFailWrap" hidden>
             <button class="strip-fail-badge" id="stripFailBadge" type="button" title="点击查看未能载入的文件详情">
               <svg class="icon"><use href="#i-alert"/></svg>
@@ -951,7 +952,22 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="map-providers.config.js"></script>
-  <script src="track-matcher.js"></script>
-  <script src="renderer.js"></script>
+  <script src="src/shared/coords.js"></script>
+  <script src="src/shared/photo-sorter.js"></script>
+  <script src="src/shared/virtual-layout.js"></script>
+  <script src="src/shared/track-matcher.js"></script>
+  <script src="src/renderer/state.js"></script>
+  <script src="src/renderer/filmstrip.js"></script>
+  <script src="src/renderer/layout.js"></script>
+  <script src="src/renderer/map-core.js"></script>
+  <script src="src/renderer/map-markers.js"></script>
+  <script src="src/renderer/gps-actions.js"></script>
+  <script src="src/renderer/track-dialog.js"></script>
+  <script src="src/renderer/preview-exif.js"></script>
+  <script src="src/renderer/folder-actions.js"></script>
+  <script src="src/renderer/explorer-tab.js"></script>
+  <script src="src/renderer/save-folder-ops.js"></script>
+  <script src="src/renderer/settings-dialog.js"></script>
+  <script src="src/renderer/app.js"></script>
 </body>
 </html>

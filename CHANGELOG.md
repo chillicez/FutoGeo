@@ -2,6 +2,25 @@
 
 本项目遵循 [语义化版本（SemVer）](https://semver.org/lang/zh-CN/) 规范。
 
+## [1.2.0] - 2026-12-25
+
+架构模块化重构、千张级 RAW 极速加载管线与自动化 CI 门禁版本。
+
+### 架构重构
+- **三层模块化拆分**：保持零打包器与 `file://` 加载架构，将原单体 `main.js` 拆分为 105 行薄入口 + `src/main/` 下 14 个独立业务模块；将原单体 `renderer.js` 拆分为 `src/renderer/` 下 13 个职责单一的模块；将坐标系、离线地名库核心、排序、虚拟窗口、优先级队列与轨迹解析/匹配抽离为 `src/shared/` 下的 UMD 纯函数层，实现主进程、渲染层与单元测试三端共用。
+
+### 性能与大文件夹优化
+- **双模态虚拟滚动胶片条**：收起态（1D 横向）与展开态（2D 80vh 网格）全面接入虚拟滚动，常驻缩略图 DOM 恒定控制在 35–90 个节点；新增 `photoIndexByPath` $O(1)$ 路径索引，后台批次仅在节点处于可视窗口内时更新 DOM。
+- **读写分离 ExifTool 进程池 + `-fast` 白名单读**：只读侧按 CPU 核数懒启动 2–3 个常驻 `-stay_open` 实例并发分担元数据与预览提取，写入/清除使用独占写进程；批量读取启用 `-fast` 与显式标签白名单，伴生 `.xmp` 仅读取 GPS 标签。
+- **两级渐进缩略图与 `worker_threads` 离线解码**：后台扫描 RAW 优先提取轻量 `ThumbnailImage`（合适尺寸 JPEG 零解码直接落盘），点选时通过 `folder:get-preview` 按需提取高清 `PreviewImage` 无缝替换；CPU 密集的 `UTIF + pngjs` 解码移入独立 `worker_threads` 线程。
+- **轻量元数据缓存**：`cache-index.json` 新增 `metaSummary` 与 `.xmp` 签名 `xmpSig`，二次打开千张级目录在阶段 1 直接命中就绪（全量命中时零 ExifTool 调用并跳过渐进队列）；保存或清除 GPS 后自动失效元数据摘要。
+- **视口优先调度与取消后台读取**：新增 `PriorityLoadQueue`（`P0` 当前点选单张高清插队 > `P1` 胶片条可见区间 > `P2` 后台顺序扫描），并在加载状态胶囊旁新增 `× 停止` 按钮，可随时中断后台读取并保留已加载照片。
+
+### 工程化与测试门禁
+- **静态完整性门禁（`npm run check`）**：新增 `scripts/check-integrity.js`，自动校验全量 JS 语法、`package.json` `build.files` 与运行时模块的打包一致性以及 `data/gazetteer.json` 合法性。
+- **自动化测试套件（`npm test`）**：基于 Node 原生 `node:test`（零新增依赖）新增 20 项单元测试与启动烟雾测试，覆盖坐标纠偏、离线地名库、轨迹解析与匹配、排序与状态重映射、1D/2D 虚拟窗口、路径边界安全、P0/P1/P2 调度队列、离线 TIFF 解码及 `index.html` 脚本加载顺序。
+- **GitHub Actions 双工作流门禁**：新增 `.github/workflows/ci.yml` 日常 CI，并在 `.github/workflows/release-win.yml` 发版打包前强制执行 `npm run check && npm test`。
+
 ## [1.1.1] - 2026-12-24
 
 代码审计修复与安全加固版本。

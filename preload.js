@@ -75,6 +75,15 @@ contextBridge.exposeInMainWorld('futoGeo', {
   onFolderItemFailed: (callback) => subscribe('folder:item-failed', callback),
   onFolderLoadComplete: (callback) => subscribe('folder:load-complete', callback),
 
+  /** 视口优先调度：通知主进程将当前点选照片（P0）或可见区间（P1）插队优先读取。 */
+  prioritizeFolderLoad: (payload) => ipcRenderer.invoke('folder:prioritize-range', payload),
+
+  /** 取消当前后台渐进加载，保留已就绪的照片并立即允许编辑与保存 GPS。 */
+  cancelFolderLoad: (sessionId) => ipcRenderer.invoke('folder:cancel-load', { sessionId }),
+
+  /** 按需获取单张 RAW/TIFF 的高清 PreviewImage（P0 级无缝替换缩略图）。 */
+  getHighResPreview: (filePath) => ipcRenderer.invoke('folder:get-preview', { filePath }),
+
   /** 查询当前是否锁定窗口各区域比例。 */
   getLayoutLocked: () => ipcRenderer.invoke('layout:get-locked'),
 

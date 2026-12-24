@@ -1,0 +1,567 @@
+'use strict';
+
+const { app, screen, session } = require('electron');
+const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
+  CACHE_DEFAULT_LIMIT_MB,
+  PREVIEW_DIRNAME,
+  MAP_PROVIDER_ZOOM,
+  MAP_ZOOM_FALLBACK,
+  getErrorMessage,
+  writeFileAtomic,
+} = require('./constants');
+const { toFiniteNumberOrNull } = require('./metadata');
+
+const SETTINGS_FILE = 'settings.json';
+const MAP_STATE_FILE = 'map-state.json';
+
+const DEFAULT_SETTINGS = {
+  lastFolder: '',
+  general: {
+    configPathMode: 'userData',
+    exifToolPath: '',
+    folderBehavior: { mode: 'last', customPath: '' },
+    cacheDir: '',
+    cacheLimitMb: CACHE_DEFAULT_LIMIT_MB,
+    proxy: { enabled: false, url: '', username: '', password: '' },
+    lastDialogDir: '',
+  },
+  window: { x: null, y: null, width: 1440, height: 900, maximized: false },
+  layout: { locked: false, leftRatio: 0.3, previewRatio: 0.5, filmstripHeight: 168, leftBottomTab: 'exif' },
+  filmstrip: { sortBy: 'takenAt', sortOrder: 'asc' },
+  mapServices: {
+    defaultProvider: 'esri',
+    defaultLayer: 'satellite',
+    defaultSearchEngine: 'nominatim',
+    preferLocalGazetteer: true,
+    startupLocation: 'restore',
+    autoSwitchRegion: true,
+    domesticProvider: 'amap',
+    overseasProvider: 'esri',
+    autoGcjCorrection: true,
+    enabledProviders: ['esri', 'osm', 'amap', 'tencent'],
+    tianditu: { enabled: false, token: '', verified: false },
+    mapbox: { enabled: false, token: '', style: 'streets-v11' },
+    customXyz: { enabled: false, name: '', url: '', crs: 'wgs84' },
+    elevation: { auto: true, source: 'auto', timeoutMs: 3500 },
+  },
+};
+
+function cloneDefaultSettings() {
+  return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+}
+
+function clampSetting(value, min, max, fallback) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+function cleanText(value, limit = 200) {
+  return typeof value === 'string' ? value.trim().slice(0, limit) : '';
+}
+
+function sanitizeMapServices(raw) {
+  const base = cloneDefaultSettings().mapServices;
+  if (!raw || typeof raw !== 'object') return base;
+
+  if (typeof raw.defaultProvider === 'string' && raw.defaultProvider.trim()) {
+    base.defaultProvider = cleanText(raw.defaultProvider, 40);
+  }
+  base.defaultLayer = raw.defaultLayer === 'street' ? 'street' : 'satellite';
+  base.defaultSearchEngine = raw.defaultSearchEngine === 'tianditu' ? 'tianditu' : 'nominatim';
+  base.preferLocalGazetteer = raw.preferLocalGazetteer !== false;
+  if (['restore', 'ip', 'timezone'].includes(raw.startupLocation)) {
+    base.startupLocation = raw.startupLocation;
+  }
+  base.autoSwitchRegion = raw.autoSwitchRegion !== false;
+  base.domesticProvider = cleanText(raw.domesticProvider, 40) || 'amap';
+  base.overseasProvider = cleanText(raw.overseasProvider, 40) || 'esri';
+  base.autoGcjCorrection = raw.autoGcjCorrection !== false;
+
+  if (Array.isArray(raw.enabledProviders)) {
+    const builtIn = new Set(['esri', 'osm', 'amap', 'tencent']);
+    const enabled = raw.enabledProviders.filter((id) => builtIn.has(id));
+    if (enabled.length > 0) base.enabledProviders = enabled;
+  }
+  ['defaultProvider', 'domesticProvider', 'overseasProvider'].forEach((key) => {
+    if (['esri', 'osm', 'amap', 'tencent'].includes(base[key]) && !base.enabledProviders.includes(base[key])) {
+      base.enabledProviders.push(base[key]);
+    }
+  });
+
+  if (raw.tianditu && typeof raw.tianditu === 'object') {
+    base.tianditu.enabled = Boolean(raw.tianditu.enabled);
+    base.tianditu.token = cleanText(raw.tianditu.token, 200);
+    base.tianditu.verified = Boolean(raw.tianditu.verified && base.tianditu.token);
+  }
+  if (!base.tianditu.enabled || !base.tianditu.token || !base.tianditu.verified) {
+    base.defaultSearchEngine = 'nominatim';
+  }
+  if (raw.mapbox && typeof raw.mapbox === 'object') {
+    base.mapbox.enabled = Boolean(raw.mapbox.enabled);
+    base.mapbox.token = cleanText(raw.mapbox.token, 300);
+    const styles = new Set(['streets-v11', 'satellite-v9', 'outdoors-v11', 'light-v10', 'dark-v10']);
+    if (styles.has(raw.mapbox.style)) base.mapbox.style = raw.mapbox.style;
+  }
+  if (raw.customXyz && typeof raw.customXyz === 'object') {
+    base.customXyz.enabled = Boolean(raw.customXyz.enabled);
+    base.customXyz.name = cleanText(raw.customXyz.name, 40);
+    const rawUrl = cleanText(raw.customXyz.url, 1000);
+    base.customXyz.url = /^https:\/\//i.test(rawUrl) ? rawUrl : '';
+    base.customXyz.crs = raw.customXyz.crs === 'gcj02' ? 'gcj02' : 'wgs84';
+  }
+  if (raw.elevation && typeof raw.elevation === 'object') {
+    base.elevation.auto = raw.elevation.auto !== false;
+    if (['open-meteo', 'opentopodata', 'auto'].includes(raw.elevation.source)) {
+      base.elevation.source = raw.elevation.source;
+    }
+    base.elevation.timeoutMs = Math.round(clampSetting(raw.elevation.timeoutMs, 1000, 15000, 3500));
+  }
+  return base;
+}
+
+function sanitizeSettings(raw) {
+  const base = cloneDefaultSettings();
+  if (!raw || typeof raw !== 'object') return base;
+
+  if (typeof raw.lastFolder === 'string') {
+    base.lastFolder = raw.lastFolder.trim();
+  }
+
+  const general = raw.general;
+  if (general && typeof general === 'object') {
+    base.general.configPathMode = general.configPathMode === 'portable' ? 'portable' : 'userData';
+    base.general.exifToolPath = cleanText(general.exifToolPath, 500);
+    const behavior = general.folderBehavior;
+    if (behavior && typeof behavior === 'object') {
+      base.general.folderBehavior.mode = ['last', 'pictures', 'custom'].includes(behavior.mode)
+        ? behavior.mode
+        : 'last';
+      base.general.folderBehavior.customPath = cleanText(behavior.customPath, 500);
+    }
+    base.general.cacheDir = cleanText(general.cacheDir, 500);
+    if (general.cacheLimitMb !== undefined && general.cacheLimitMb !== null) {
+      const limitNum = Number(general.cacheLimitMb);
+      base.general.cacheLimitMb =
+        Number.isFinite(limitNum) && limitNum === 0
+          ? 0
+          : Math.round(clampSetting(limitNum, 100, 20480, CACHE_DEFAULT_LIMIT_MB));
+    }
+    if (general.proxy && typeof general.proxy === 'object') {
+      const rawUrl = cleanText(general.proxy.url, 500);
+      base.general.proxy = {
+        enabled: Boolean(general.proxy.enabled),
+        url: /^(https?|socks[45]?):\/\//i.test(rawUrl) ? rawUrl : rawUrl ? `http://${rawUrl}` : '',
+        username: cleanText(general.proxy.username, 200),
+        password: typeof general.proxy.password === 'string' ? general.proxy.password.slice(0, 200) : '',
+      };
+    }
+    base.general.lastDialogDir = cleanText(general.lastDialogDir, 500);
+  }
+
+  const win = raw.window;
+  if (win && typeof win === 'object') {
+    const hasX = win.x !== null && win.x !== undefined && Number.isFinite(Number(win.x));
+    const hasY = win.y !== null && win.y !== undefined && Number.isFinite(Number(win.y));
+    const width = Number(win.width);
+    const height = Number(win.height);
+    if (Number.isFinite(width) && width >= 1080) base.window.width = Math.round(width);
+    if (Number.isFinite(height) && height >= 700) base.window.height = Math.round(height);
+    if (hasX && hasY) {
+      base.window.x = Math.round(Number(win.x));
+      base.window.y = Math.round(Number(win.y));
+    }
+    base.window.maximized = Boolean(win.maximized);
+  }
+
+  const layout = raw.layout;
+  if (layout && typeof layout === 'object') {
+    base.layout.locked = Boolean(layout.locked);
+    base.layout.leftRatio = clampSetting(layout.leftRatio, 0.2, 0.4, 0.3);
+    base.layout.previewRatio = clampSetting(layout.previewRatio, 0.15, 0.85, 0.5);
+    base.layout.filmstripHeight = Math.round(clampSetting(layout.filmstripHeight, 132, 560, 168));
+    base.layout.leftBottomTab = layout.leftBottomTab === 'explorer' ? 'explorer' : 'exif';
+  }
+
+  const filmstrip = raw.filmstrip;
+  if (filmstrip && typeof filmstrip === 'object') {
+    base.filmstrip.sortBy = ['takenAt', 'name', 'hasGps'].includes(filmstrip.sortBy)
+      ? filmstrip.sortBy
+      : 'takenAt';
+    base.filmstrip.sortOrder = filmstrip.sortOrder === 'desc' ? 'desc' : 'asc';
+  }
+
+  base.mapServices = sanitizeMapServices(raw.mapServices);
+  return base;
+}
+
+function sanitizeMapState(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const providerId = typeof payload.providerId === 'string' && payload.providerId.trim()
+    ? payload.providerId.trim().slice(0, 40)
+    : 'esri';
+  const layer = payload.layer === 'street' ? 'street' : 'satellite';
+  const latitude = toFiniteNumberOrNull(payload.latitude);
+  const longitude = toFiniteNumberOrNull(payload.longitude);
+  const zoom = toFiniteNumberOrNull(payload.zoom);
+
+  if (latitude === null || longitude === null || zoom === null) return null;
+  if (latitude < -85.0511 || latitude > 85.0511) return null;
+  if (longitude < -180 || longitude > 180) return null;
+
+  const zoomRange = MAP_PROVIDER_ZOOM[providerId] || MAP_ZOOM_FALLBACK;
+  return {
+    providerId,
+    layer,
+    latitude: Number(latitude.toFixed(6)),
+    longitude: Number(longitude.toFixed(6)),
+    zoom: Math.max(zoomRange.minZoom, Math.min(zoomRange.maxZoom, Math.round(zoom))),
+  };
+}
+
+function createSettingsStore({ rootDir, runtime }) {
+  const BOOT_USER_DATA = app.getPath('userData');
+  const STORAGE_MODE_FILE = path.join(BOOT_USER_DATA, 'storage-mode.json');
+  const EXIFTOOL_BIN_DIR = app.isPackaged
+    ? path.join(path.dirname(process.execPath), 'bin')
+    : path.join(rootDir, 'bin');
+
+  function getPortableDataDir() {
+    return path.join(path.dirname(process.execPath), 'FutoGeo-data');
+  }
+
+  function applyBootStorageMode() {
+    try {
+      const raw = JSON.parse(fsSync.readFileSync(STORAGE_MODE_FILE, 'utf8'));
+      if (raw?.mode === 'portable') {
+        const dir = getPortableDataDir();
+        fsSync.mkdirSync(dir, { recursive: true });
+        app.setPath('userData', dir);
+      }
+    } catch {
+      // 没有标记或文件损坏时保持系统默认用户目录。
+    }
+  }
+  applyBootStorageMode();
+
+  let settings = cloneDefaultSettings();
+  let settingsWriteTimer = null;
+  let settingsWriteQueue = Promise.resolve();
+
+  function getSettingsPath() {
+    return path.join(app.getPath('userData'), SETTINGS_FILE);
+  }
+
+  function loadSettings() {
+    try {
+      const raw = JSON.parse(fsSync.readFileSync(getSettingsPath(), 'utf8'));
+      settings = sanitizeSettings(raw);
+    } catch {
+      settings = cloneDefaultSettings();
+    }
+    runtime.lastOpenedFolder = settings.lastFolder || '';
+    runtime.layoutLocked = Boolean(settings.layout.locked);
+    return settings;
+  }
+
+  function persistSettings() {
+    try {
+      const target = getSettingsPath();
+      fsSync.mkdirSync(path.dirname(target), { recursive: true });
+      const tmp = `${target}.tmp.${process.pid}.${Date.now()}`;
+      fsSync.writeFileSync(tmp, JSON.stringify(settings, null, 2), 'utf8');
+      fsSync.renameSync(tmp, target);
+    } catch {
+      // 忽略持久化失败。
+    }
+  }
+
+  function persistSettingsAsync() {
+    const target = getSettingsPath();
+    const content = JSON.stringify(settings, null, 2);
+    const task = settingsWriteQueue.then(async () => {
+      try {
+        await writeFileAtomic(target, content);
+      } catch {
+        // 忽略持久化失败。
+      }
+    });
+    settingsWriteQueue = task.catch(() => {});
+    return task;
+  }
+
+  function schedulePersistSettings(delay = 200) {
+    if (settingsWriteTimer) clearTimeout(settingsWriteTimer);
+    settingsWriteTimer = setTimeout(() => {
+      settingsWriteTimer = null;
+      void persistSettingsAsync();
+    }, delay);
+  }
+
+  function flushSettings() {
+    if (settingsWriteTimer) {
+      clearTimeout(settingsWriteTimer);
+      settingsWriteTimer = null;
+    }
+    persistSettings();
+  }
+
+  function applyStorageModeChange(nextMode) {
+    const mode = nextMode === 'portable' ? 'portable' : 'userData';
+    const currentDir = app.getPath('userData');
+    const targetDir = mode === 'portable' ? getPortableDataDir() : BOOT_USER_DATA;
+    try {
+      fsSync.mkdirSync(targetDir, { recursive: true });
+      const probe = path.join(targetDir, `.write-test-${process.pid}-${Date.now()}`);
+      fsSync.writeFileSync(probe, 'ok', 'utf8');
+      fsSync.rmSync(probe, { force: true });
+    } catch (error) {
+      return { ok: false, error: `配置目录不可写（${targetDir}）：${getErrorMessage(error)}` };
+    }
+
+    if (path.resolve(currentDir) !== path.resolve(targetDir)) {
+      for (const fileName of [SETTINGS_FILE, MAP_STATE_FILE]) {
+        const src = path.join(currentDir, fileName);
+        const dst = path.join(targetDir, fileName);
+        if (fsSync.existsSync(src)) {
+          try {
+            fsSync.copyFileSync(src, dst);
+          } catch {
+            // 单个文件迁移失败时不阻断切换。
+          }
+        }
+      }
+    }
+
+    try {
+      fsSync.mkdirSync(BOOT_USER_DATA, { recursive: true });
+      const tmp = `${STORAGE_MODE_FILE}.tmp.${process.pid}.${Date.now()}`;
+      fsSync.writeFileSync(tmp, JSON.stringify({ mode }, null, 2), 'utf8');
+      fsSync.renameSync(tmp, STORAGE_MODE_FILE);
+    } catch (error) {
+      return { ok: false, error: `无法写入配置路径标记：${getErrorMessage(error)}` };
+    }
+
+    app.setPath('userData', targetDir);
+    return { ok: true, dir: targetDir };
+  }
+
+  function getPreviewRoot() {
+    const custom = settings.general?.cacheDir;
+    return custom ? custom : path.join(os.tmpdir(), PREVIEW_DIRNAME);
+  }
+
+  function removePreviewSessionDirs(root, { skipActive = false } = {}) {
+    if (!root || !fsSync.existsSync(root)) return;
+    let entries = [];
+    try {
+      entries = fsSync.readdirSync(root, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const activeResolved = skipActive && runtime.activePreviewDir ? path.resolve(runtime.activePreviewDir) : '';
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !entry.name.startsWith('s-')) continue;
+      const full = path.join(root, entry.name);
+      if (activeResolved && path.resolve(full) === activeResolved) continue;
+      try {
+        fsSync.rmSync(full, { recursive: true, force: true });
+      } catch {
+        // 忽略清理失败。
+      }
+    }
+  }
+
+  function getBinExifToolInfo() {
+    const isWin = process.platform === 'win32';
+    const candidates = isWin
+      ? [path.join(EXIFTOOL_BIN_DIR, 'exiftool.exe'), path.join(EXIFTOOL_BIN_DIR, 'exiftool(-k).exe')]
+      : [path.join(EXIFTOOL_BIN_DIR, 'exiftool')];
+    const exePath = candidates.find((candidate) => fsSync.existsSync(candidate)) || '';
+    const filesDir = path.join(EXIFTOOL_BIN_DIR, 'exiftool_files');
+    const hasFilesDir = !isWin || fsSync.existsSync(filesDir);
+    if (exePath && hasFilesDir) {
+      return { ok: true, path: exePath, binDir: EXIFTOOL_BIN_DIR, missing: '' };
+    }
+    const missing = [];
+    if (!exePath) missing.push(isWin ? 'exiftool.exe（或 exiftool(-k).exe）' : 'exiftool');
+    if (isWin && !hasFilesDir) missing.push('exiftool_files 目录');
+    return {
+      ok: false,
+      path: exePath || candidates[0],
+      binDir: EXIFTOOL_BIN_DIR,
+      missing: missing.join('、'),
+    };
+  }
+
+  function getExifToolStatus() {
+    const info = getBinExifToolInfo();
+    return {
+      ok: info.ok,
+      path: info.path,
+      binDir: info.binDir,
+      missing: info.missing,
+    };
+  }
+
+  function getLastDialogDir() {
+    return settings.general?.lastDialogDir || runtime.lastOpenedFolder || '';
+  }
+
+  function rememberDialogDir(targetPath) {
+    if (!targetPath || typeof targetPath !== 'string') return;
+    const cleaned = targetPath.trim();
+    if (!cleaned) return;
+    if (!settings.general) settings.general = cloneDefaultSettings().general;
+    if (settings.general.lastDialogDir !== cleaned) {
+      settings.general.lastDialogDir = cleaned;
+      schedulePersistSettings(150);
+    }
+  }
+
+  function getFolderDialogDefaultPath() {
+    const behavior = settings.general?.folderBehavior;
+    const candidates = [];
+    if (behavior?.mode === 'custom') candidates.push(behavior.customPath);
+    if (!behavior || behavior.mode === 'last') candidates.push(getLastDialogDir(), runtime.lastOpenedFolder);
+    candidates.push(app.getPath('pictures'));
+    return candidates.find((candidate) => candidate && fsSync.existsSync(candidate)) || app.getPath('pictures');
+  }
+
+  async function validateGeneralPaths(general) {
+    if (general.cacheDir) {
+      let stat = null;
+      try {
+        stat = fsSync.statSync(general.cacheDir);
+      } catch {
+        return { ok: false, error: `预览缓存目录不存在：${general.cacheDir}` };
+      }
+      if (!stat.isDirectory()) return { ok: false, error: '预览缓存路径必须是目录' };
+      try {
+        fsSync.accessSync(general.cacheDir, fsSync.constants.W_OK);
+      } catch {
+        return { ok: false, error: `预览缓存目录不可写：${general.cacheDir}` };
+      }
+    }
+    return { ok: true };
+  }
+
+  function getInitialWindowBounds() {
+    const saved = settings.window;
+    const primaryWorkArea = screen.getPrimaryDisplay().workArea;
+    const width = Math.min(saved.width, primaryWorkArea.width);
+    const height = Math.min(saved.height, primaryWorkArea.height);
+
+    if (Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+      const target = { x: saved.x, y: saved.y, width, height };
+      const visibleOnAnyDisplay = screen.getAllDisplays().some((display) => {
+        const area = display.workArea;
+        const overlapX = Math.min(target.x + target.width, area.x + area.width) - Math.max(target.x, area.x);
+        const overlapY = Math.min(target.y + target.height, area.y + area.height) - Math.max(target.y, area.y);
+        return overlapX >= 120 && overlapY >= 80;
+      });
+      if (visibleOnAnyDisplay) return target;
+    }
+
+    return {
+      x: Math.round(primaryWorkArea.x + (primaryWorkArea.width - width) / 2),
+      y: Math.round(primaryWorkArea.y + (primaryWorkArea.height - height) / 2),
+      width,
+      height,
+    };
+  }
+
+  function captureWindowState() {
+    const mainWindow = runtime.mainWindow;
+    if (!runtime.windowStateReady || !mainWindow || mainWindow.isDestroyed()) return;
+    const maximized = mainWindow.isMaximized();
+    settings.window.maximized = maximized;
+    if (!maximized && !mainWindow.isMinimized()) {
+      const bounds = mainWindow.getBounds();
+      settings.window.x = bounds.x;
+      settings.window.y = bounds.y;
+      settings.window.width = bounds.width;
+      settings.window.height = bounds.height;
+    }
+    schedulePersistSettings(250);
+  }
+
+  function getMapStatePath() {
+    return path.join(app.getPath('userData'), MAP_STATE_FILE);
+  }
+
+  async function readMapState() {
+    try {
+      const raw = await fs.readFile(getMapStatePath(), 'utf8');
+      return sanitizeMapState(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+
+  async function writeMapState(payload) {
+    const clean = sanitizeMapState(payload);
+    if (!clean) return { ok: false, error: '地图状态无效' };
+    try {
+      await writeFileAtomic(getMapStatePath(), JSON.stringify(clean, null, 2));
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: getErrorMessage(error) };
+    }
+  }
+
+  function applyProxySettings() {
+    const proxy = settings.general?.proxy;
+    if (!session?.defaultSession) return;
+    if (proxy?.enabled && proxy.url) {
+      session.defaultSession
+        .setProxy({ proxyRules: proxy.url, proxyBypassRules: '<local>' })
+        .catch(() => {});
+    } else {
+      session.defaultSession.setProxy({ mode: 'system' }).catch(() => {});
+    }
+  }
+
+  return {
+    BOOT_USER_DATA,
+    getSettings: () => settings,
+    setSettings: (next) => { settings = next; },
+    getPortableDataDir,
+    clampSetting,
+    sanitizeSettings,
+    sanitizeMapServices,
+    loadSettings,
+    persistSettings,
+    persistSettingsAsync,
+    schedulePersistSettings,
+    flushSettings,
+    applyStorageModeChange,
+    getPreviewRoot,
+    removePreviewSessionDirs,
+    getBinExifToolInfo,
+    getExifToolStatus,
+    getLastDialogDir,
+    rememberDialogDir,
+    getFolderDialogDefaultPath,
+    validateGeneralPaths,
+    getInitialWindowBounds,
+    captureWindowState,
+    readMapState,
+    writeMapState,
+    applyProxySettings,
+  };
+}
+
+module.exports = {
+  DEFAULT_SETTINGS,
+  cloneDefaultSettings,
+  clampSetting,
+  sanitizeSettings,
+  sanitizeMapServices,
+  sanitizeMapState,
+  createSettingsStore,
+};
