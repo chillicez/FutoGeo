@@ -1,5 +1,7 @@
 # FutoGeo
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 > 轻量级桌面照片 GPS 地理标记工具 · Electron + 原生 HTML / CSS / JavaScript + Leaflet
 
 FutoGeo 是一款专注于**照片地理标记与浏览**（不涉及图像内容编辑）的桌面端工具。打开本地照片目录后，通过 ExifTool 读取与写入 EXIF / GPS 元数据，在直观的工作台中完成定位、标记、校正与批量保存。
@@ -91,4 +93,4 @@ npm run dev    # 开发模式（开放重新加载与开发者工具菜单）
 
 ## 许可协议
 
-本项目采用 [MIT License](package.json) 开源。
+本项目采用 **[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)**（SPDX 标识：`LicenseRef-MITNC-1.0`），属于基于 MIT 衍生的源码可用（source-available）协议。详细条款见根目录 [LICENSE](LICENSE) 文件；第三方依赖与数据来源仍保留各自原有许可协议（详见 `data/SOURCES.md` 与 `vendor/`）。

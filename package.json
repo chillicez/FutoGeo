@@ -29,6 +29,7 @@
       "assets/icon.png",
       "vendor/**/*",
       "package.json",
+      "LICENSE",
       "!bin/**/*",
       "!photo_test/**/*",
       "!.workbuddy-ai/**/*",
@@ -55,7 +56,7 @@
     "gps",
     "geotagging"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": ">=18"
   },
