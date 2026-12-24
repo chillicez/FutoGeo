@@ -561,8 +561,6 @@ function cacheElements() {
     'settingsHint',
     'settingsCrsBadge',
     'configPathNote',
-    'setExifToolPath',
-    'chooseExifToolBtn',
     'exifToolStatus',
     'exifToolDownloadLink',
     'setCustomFolderPath',
@@ -2472,7 +2470,7 @@ function resetMapView() {
   if (selectedGps.length > 1) {
     // 多选且有超过 1 张含 GPS 照片时：由多选/聚合 Marker 展示，并按需调整视野。
     clearActiveMarker();
-    if (focusMap) focusMapOnSelection(selectedGps, gps);
+    focusMapOnSelection(selectedGps, gps);
     syncSelectionMarkers();
     return;
   }
@@ -2826,6 +2824,8 @@ let suppressDraftSave = false;
 let draftCheckPending = false;
 let currentFolderPathClient = '';
 let draftCheckToken = 0;
+/** 用户选择「取消 / Esc 保留草稿」后记录对应目录，防止未主动修改临时坐标时被 scheduleSaveGpsDraft 误删。 */
+let draftPreservedForFolder = '';
 
 function scheduleSaveGpsDraft() {
   if (suppressDraftSave || draftCheckPending || folderProgressiveLoading || !api?.saveGpsDraft || !api?.clearGpsDraft) {
@@ -2848,8 +2848,15 @@ function scheduleSaveGpsDraft() {
       });
     });
     if (items.length === 0) {
+      if (draftPreservedForFolder && normalizeClientPathKey(draftPreservedForFolder) === normalizeClientPathKey(folderForTimer)) {
+        return;
+      }
       api.clearGpsDraft(folderForTimer).catch(() => {});
       return;
+    }
+    // 用户在当前目录产生了新的临时 GPS，解除保留守卫并写入最新草稿。
+    if (draftPreservedForFolder && normalizeClientPathKey(draftPreservedForFolder) === normalizeClientPathKey(folderForTimer)) {
+      draftPreservedForFolder = '';
     }
     api.saveGpsDraft({ items }).catch(() => {});
   }, 260);
@@ -2859,6 +2866,9 @@ function clearGpsDraftNow(folderPath = currentFolderPathClient) {
   if (gpsDraftSaveTimer) {
     window.clearTimeout(gpsDraftSaveTimer);
     gpsDraftSaveTimer = 0;
+  }
+  if (folderPath && normalizeClientPathKey(draftPreservedForFolder) === normalizeClientPathKey(folderPath)) {
+    draftPreservedForFolder = '';
   }
   if (folderPath) api?.clearGpsDraft?.(folderPath).catch(() => {});
 }
@@ -2914,9 +2924,11 @@ async function checkAndRestoreGpsDraft(folderPath) {
       return;
     }
     if (action !== 'restore') {
-      // 取消 / Esc：保留草稿不处理。
+      // 取消 / Esc：保留草稿文件，禁止后续无 tempGps 时的自动清理误删草稿。
+      draftPreservedForFolder = folderPath;
       return;
     }
+    draftPreservedForFolder = '';
 
     const historyItems = matched.map((m) => ({
       index: m.index,
@@ -3471,10 +3483,24 @@ function confirmApplyTrackMatch() {
   const result = trackMatchState.lastResult;
   if (!result || !Array.isArray(result.matches)) return;
 
+  // 按 filePath 或对象引用重新定位当前 state.photos 下标，防止弹窗期间发生排序或失败项移除导致索引错位。
+  const indexByPath = new Map();
+  state.photos.forEach((photo, idx) => {
+    if (photo?.filePath) indexByPath.set(normalizeClientPathKey(photo.filePath), idx);
+  });
+
   const historyItems = [];
   for (const m of result.matches) {
     if (!['exact', 'snap', 'interpolate', 'boundary'].includes(m.status)) continue;
-    const photo = state.photos[m.photoIndex];
+    let currentIndex = -1;
+    if (m.photo?.filePath) {
+      const hit = indexByPath.get(normalizeClientPathKey(m.photo.filePath));
+      if (hit !== undefined) currentIndex = hit;
+    }
+    if (currentIndex < 0 && m.photo) {
+      currentIndex = state.photos.indexOf(m.photo);
+    }
+    const photo = currentIndex >= 0 ? state.photos[currentIndex] : null;
     if (!photo || photo.loadStatus === 'loading') continue;
     if (!Number.isFinite(m.matchedLat) || !Number.isFinite(m.matchedLon)) continue;
 
@@ -3493,7 +3519,7 @@ function confirmApplyTrackMatch() {
       continue;
     }
     historyItems.push({
-      index: m.photoIndex,
+      index: currentIndex,
       before: { tempGps: beforeTemp },
       after: { tempGps: afterTemp },
     });
@@ -3678,6 +3704,7 @@ async function clearSelectedGps() {
     const clearedIndices = new Set();
     let failedCount = 0;
     let rawEmbeddedCount = 0;
+    let rawXmpClearedCount = 0;
     results.forEach((item) => {
       const photo = Number.isInteger(item?.index) ? state.photos[item.index] : null;
       if (item?.ok && photo) {
@@ -3688,7 +3715,19 @@ async function clearSelectedGps() {
         if (photo.location) photo.location = null;
         clearedIndices.add(item.index);
       } else {
-        if (item?.rawEmbedded) rawEmbeddedCount += 1;
+        if (item?.rawEmbedded) {
+          rawEmbeddedCount += 1;
+          if (item?.xmpCleared && photo) {
+            rawXmpClearedCount += 1;
+            photo.tempGps = null;
+            if (item.embeddedGps && hasValidGps(item.embeddedGps)) {
+              photo.gps = { ...item.embeddedGps };
+              photo.gpsSource = 'raw';
+              photo.hasGps = true;
+            }
+            clearedIndices.add(item.index);
+          }
+        }
         failedCount += 1;
       }
     });
@@ -3703,6 +3742,12 @@ async function clearSelectedGps() {
     }
     if (rawEmbeddedCount > 0 && clearedIndices.size === 0) {
       showToast(`${rawEmbeddedCount} 张 RAW 原文件自带 GPS，程序不会修改 RAW 原文件`, 'warning', 3800);
+    } else if (rawXmpClearedCount > 0) {
+      showToast(
+        `已清除 ${rawXmpClearedCount} 张伴生 .xmp 的 GPS，但 RAW 原片内部仍自带 GPS（程序不会修改 RAW 原文件）`,
+        'warning',
+        4400
+      );
     } else if (failedCount > 0) {
       showToast(`已清除 ${clearedIndices.size} 张照片的 GPS，${failedCount} 张未清除`, 'warning', 3600);
     } else {
@@ -4115,7 +4160,7 @@ function updateMap(photo, { focusMap = true } = {}) {
   if (selectedGps.length > 1) {
     // 多选且有超过 1 张含 GPS 照片时：由多选/聚合 Marker 展示，并按需调整视野。
     clearActiveMarker();
-    if (focusMap) focusMapOnSelection(selectedGps, gps);
+    focusMapOnSelection(selectedGps, gps);
     syncSelectionMarkers();
     return;
   }
@@ -4431,9 +4476,20 @@ function applyProgressiveItemBatch(payload) {
   state.photos.forEach((photo, index) => byKey.set(normalizeClientPathKey(photo.filePath), index));
 
   let selectedTouched = false;
+  let appendedAny = false;
   for (const incoming of items) {
-    const idx = byKey.get(normalizeClientPathKey(incoming?.path));
-    if (idx === undefined) continue;
+    const key = normalizeClientPathKey(incoming?.path);
+    const idx = byKey.get(key);
+    if (idx === undefined) {
+      // 兜底：若此前占位列表因异常/首批全失败而被清空，后续正常批次仍可安全追加显示。
+      const nextIdx = state.photos.length;
+      const mapped = mapServerImageToPhoto(incoming, nextIdx);
+      mapped.loadStatus = 'ready';
+      state.photos.push(mapped);
+      byKey.set(key, nextIdx);
+      appendedAny = true;
+      continue;
+    }
     const old = state.photos[idx];
     const mapped = mapServerImageToPhoto(incoming, idx);
     mapped.tempGps = old?.tempGps || null;
@@ -4448,6 +4504,16 @@ function applyProgressiveItemBatch(payload) {
       syncThumbPin(btn, mapped);
     }
     if (state.selectedIndices.has(idx) || idx === state.selectedIndex) selectedTouched = true;
+  }
+
+  if (appendedAny) {
+    if (state.selectedIndices.size === 0 && state.photos.length > 0) {
+      state.selectedIndex = 0;
+      state.selectedIndices = new Set([0]);
+      state.selectionAnchor = 0;
+    }
+    buildFilmstrip();
+    selectedTouched = true;
   }
 
   if (payload.total > 0) {
@@ -4562,6 +4628,23 @@ async function handleProgressiveLoadComplete(payload) {
     failedLoadItems = payload.failedItems;
     updateStripFailUI();
   }
+  // 清理因异常中断仍停留在 loading 状态的残留占位项，防止选区与操作按钮被永久锁死。
+  const stuckLoading = state.photos.filter((photo) => photo?.loadStatus === 'loading');
+  if (stuckLoading.length > 0) {
+    const reason = payload.error || '加载中断，未能完成读取';
+    for (const p of stuckLoading) {
+      failedLoadItems.push({ path: p.filePath, name: p.fileName || p.title, reason });
+    }
+    state.photos = state.photos.filter((photo) => photo?.loadStatus !== 'loading');
+    if (state.photos.length > 0) {
+      state.selectedIndex = Math.min(state.selectedIndex, state.photos.length - 1);
+      state.selectedIndices = new Set([state.selectedIndex]);
+      state.selectionAnchor = state.selectedIndex;
+      buildFilmstrip();
+      updateSelection({ animatePreview: false, scrollThumb: false, focusMap: false });
+    }
+    updateStripFailUI();
+  }
   if (state.photos.length === 0) {
     setEmptyState();
     updateStripFailUI();
@@ -4595,6 +4678,7 @@ function loadLocalFolder(result) {
   folderLoadSessionId = Number(result.sessionId) || 0;
   folderProgressiveLoading = isProgressive;
   currentFolderPathClient = result.folderPath || '';
+  draftPreservedForFolder = '';
   draftCheckPending = Boolean(result.folderPath && !result.stats);
 
   const images = Array.isArray(result.images) ? result.images : [];
@@ -4655,6 +4739,7 @@ function setEmptyState() {
   folderProgressiveLoading = false;
   folderLoadSessionId = 0;
   draftCheckPending = false;
+  draftPreservedForFolder = '';
   currentFolderPathClient = '';
   updateStripLoadStatusUI('');
   setFilmstripExpanded(false);
@@ -5721,7 +5806,6 @@ function fillGeneralSettingsForm(source = generalSettings) {
   const configRadio = document.querySelector(`input[name="configPathMode"][value="${mode}"]`);
   if (configRadio) configRadio.checked = true;
 
-  if (els.setExifToolPath) els.setExifToolPath.value = s.exifToolPath || '';
   if (els.exifToolStatus) {
     if (api?.getExifToolStatus) {
       api.getExifToolStatus()
@@ -5760,7 +5844,6 @@ function fillGeneralSettingsForm(source = generalSettings) {
 function collectGeneralSettingsForm() {
   return {
     configPathMode: getCheckedRadioValue('configPathMode', 'userData') === 'portable' ? 'portable' : 'userData',
-    exifToolPath: els.setExifToolPath?.value || '',
     folderBehavior: {
       mode: getCheckedRadioValue('folderBehaviorMode', 'last') || 'last',
       customPath: els.setCustomFolderPath?.value || '',
@@ -5774,24 +5857,6 @@ function collectGeneralSettingsForm() {
       password: els.setProxyPass?.value || '',
     },
   };
-}
-
-async function chooseExifToolPath() {
-  if (!api?.chooseExifTool) return;
-  const result = await api.chooseExifTool();
-  if (!result || result.canceled) return;
-  if (els.setExifToolPath) els.setExifToolPath.value = result.path || '';
-  if (els.exifToolStatus) {
-    els.exifToolStatus.textContent = result.ok
-      ? `校验通过 · ExifTool ${result.version}`
-      : `校验失败：${result.error || '未知错误'}`;
-  }
-  captureSettingsTab('general');
-  showToast(
-    result.ok ? `ExifTool ${result.version} 校验通过` : 'ExifTool 校验失败，请重新选择',
-    result.ok ? 'success' : 'error',
-    3600
-  );
 }
 
 async function chooseDefaultFolder() {
@@ -6323,7 +6388,6 @@ function bindEvents() {
   els.settingsPaneGeneral?.addEventListener('input', () => captureSettingsTab('general'));
   els.settingsPaneGeneral?.addEventListener('change', () => captureSettingsTab('general'));
   els.setAutoSwitchRegion?.addEventListener('change', updateRegionProviderFields);
-  els.chooseExifToolBtn?.addEventListener('click', () => { void chooseExifToolPath(); });
   els.chooseFolderBtn?.addEventListener('click', () => { void chooseDefaultFolder(); });
   els.chooseCacheDirBtn?.addEventListener('click', () => { void chooseCacheDirectory(); });
   els.clearCacheBtn?.addEventListener('click', () => { void clearPreviewCache(); });

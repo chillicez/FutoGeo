@@ -8,7 +8,7 @@
  *        以及 <Placemark> + <TimeStamp><when> + <Point><coordinates>
  */
 
-const MAX_TRACK_FILE_BYTES = 50 * 1024 * 1024; // 50 MB 安全上限
+const MAX_TRACK_FILE_BYTES = 20 * 1024 * 1024; // 20 MB 安全上限
 
 /** 解析 ISO-8601 时间字符串，返回 UTC 毫秒、墙上时间毫秒及自带时区偏移（分钟）。 */
 function parseIsoTimestamp(raw) {
@@ -107,9 +107,9 @@ function extractAttr(attrs, attrName) {
   return m ? (m[1] ?? m[2] ?? '') : '';
 }
 
-/** 无回溯顺序扫描成对标签块：<tag ...>...</tag>。 */
-function scanTagBlocks(xml, localTagName, onBlock) {
-  const lower = xml.toLowerCase();
+/** 无回溯顺序扫描成对标签块：<tag ...>...</tag>（复用预转小写的字符串避免大文件反复拷贝）。 */
+function scanTagBlocks(xml, localTagName, onBlock, preLower) {
+  const lower = typeof preLower === 'string' && preLower.length === xml.length ? preLower : xml.toLowerCase();
   const target = localTagName.toLowerCase();
   let pos = 0;
 
@@ -181,7 +181,7 @@ function scanTagBlocks(xml, localTagName, onBlock) {
       continue;
     }
 
-    onBlock(attrs, xml.slice(gtIdx + 1, closeStart));
+    onBlock(attrs, xml.slice(gtIdx + 1, closeStart), lower.slice(gtIdx + 1, closeStart));
     pos = closeEnd;
   }
 }
@@ -189,8 +189,9 @@ function scanTagBlocks(xml, localTagName, onBlock) {
 function parseGpxPoints(xml) {
   const points = [];
   let segIndex = 0;
+  const xmlLower = xml.toLowerCase();
 
-  const parsePointList = (containerXml, tagName, segId) => {
+  const parsePointList = (containerXml, containerLower, tagName, segId) => {
     scanTagBlocks(containerXml, tagName, (attrs, body) => {
       const lat = Number(extractAttr(attrs, 'lat'));
       const lon = Number(extractAttr(attrs, 'lon'));
@@ -211,21 +212,21 @@ function parseGpxPoints(xml) {
         segId,
         ...parsedTime,
       });
-    });
+    }, containerLower);
   };
 
   let hasTrkSeg = false;
-  scanTagBlocks(xml, 'trkseg', (_attrs, segBody) => {
+  scanTagBlocks(xml, 'trkseg', (_attrs, segBody, segLower) => {
     hasTrkSeg = true;
-    parsePointList(segBody, 'trkpt', segIndex);
+    parsePointList(segBody, segLower, 'trkpt', segIndex);
     segIndex += 1;
-  });
+  }, xmlLower);
 
   if (!hasTrkSeg) {
-    parsePointList(xml, 'trkpt', 0);
+    parsePointList(xml, xmlLower, 'trkpt', 0);
   }
   if (points.length === 0) {
-    parsePointList(xml, 'rtept', 0);
+    parsePointList(xml, xmlLower, 'rtept', 0);
   }
   return points;
 }
@@ -233,17 +234,18 @@ function parseGpxPoints(xml) {
 function parseKmlPoints(xml) {
   const points = [];
   let segIndex = 0;
+  const xmlLower = xml.toLowerCase();
 
   // 1. 解析 <gx:Track>（平行 <when> 与 <gx:coord>）
-  scanTagBlocks(xml, 'Track', (_attrs, trackBody) => {
+  scanTagBlocks(xml, 'Track', (_attrs, trackBody, trackLower) => {
     const whenList = [];
     const coordList = [];
     scanTagBlocks(trackBody, 'when', (_a, text) => {
       whenList.push(decodeXmlText(text));
-    });
+    }, trackLower);
     scanTagBlocks(trackBody, 'coord', (_a, text) => {
       coordList.push(decodeXmlText(text));
-    });
+    }, trackLower);
 
     const count = Math.min(whenList.length, coordList.length);
     for (let i = 0; i < count; i += 1) {

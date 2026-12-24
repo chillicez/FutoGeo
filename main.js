@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, net, screen, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
@@ -313,7 +313,8 @@ function sanitizeMapServices(raw) {
     base.customXyz.enabled = Boolean(raw.customXyz.enabled);
     base.customXyz.name = cleanText(raw.customXyz.name, 40);
     const rawUrl = cleanText(raw.customXyz.url, 1000);
-    base.customXyz.url = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+    // 与渲染层 CSP (img-src ... https:) 保持一致，仅允许 HTTPS 瓦片地址。
+    base.customXyz.url = /^https:\/\//i.test(rawUrl) ? rawUrl : '';
     base.customXyz.crs = raw.customXyz.crs === 'gcj02' ? 'gcj02' : 'wgs84';
   }
   if (raw.elevation && typeof raw.elevation === 'object') {
@@ -521,54 +522,6 @@ function getFolderDialogDefaultPath() {
   return candidates.find((candidate) => candidate && fsSync.existsSync(candidate)) || app.getPath('pictures');
 }
 
-function validateExifToolExecutable(filePath) {
-  return new Promise((resolve) => {
-    if (!filePath || !fsSync.existsSync(filePath)) {
-      resolve({ ok: false, error: '文件不存在' });
-      return;
-    }
-    const child = spawn(filePath, ['-ver'], {
-      env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
-      windowsHide: true,
-    });
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(result);
-    };
-    const extractVersion = () =>
-      stdout
-        .trim()
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .find((line) => /^\d+(?:\.\d+)+/.test(line)) || '';
-    const timer = setTimeout(() => {
-      try { child.kill(); } catch { /* 忽略 */ }
-      finish({ ok: false, error: '校验超时' });
-    }, 10000);
-    child.stdout?.on('data', (chunk) => {
-      stdout += String(chunk);
-      // exiftool(-k).exe 输出版本后可能等待按键不退出，读到版本号即可判定成功。
-      const version = extractVersion();
-      if (version) {
-        try { child.kill(); } catch { /* 忽略 */ }
-        finish({ ok: true, version, path: filePath });
-      }
-    });
-    child.stderr?.on('data', (chunk) => { stderr += String(chunk); });
-    child.on('error', (error) => finish({ ok: false, error: getErrorMessage(error) }));
-    child.on('close', (code) => {
-      const version = extractVersion();
-      if (version) finish({ ok: true, version, path: filePath });
-      else finish({ ok: false, error: stderr.trim() || `退出码 ${code}` });
-    });
-  });
-}
-
 /** 校验通用设置里的外部路径（ExifTool 已固定在 bin 目录，仅校验缓存目录）。 */
 async function validateGeneralPaths(general) {
   if (general.cacheDir) {
@@ -738,7 +691,7 @@ function buildApplicationMenu() {
                 `Chromium：${process.versions.chrome}`,
                 `Node.js：${process.versions.node}`,
                 `平台：${process.platform} (${process.arch})`,
-                '许可协议：MIT',
+                '许可协议：MITNC-1.0 (LicenseRef-MITNC-1.0)',
               ].join('\n'),
               buttons: ['确定'],
               defaultId: 0,
@@ -1648,11 +1601,18 @@ function loadCacheIndexSync() {
 
 function saveCacheIndexSync() {
   const root = getPreviewRoot();
+  const targetPath = getCacheIndexPath();
+  const tmpPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
   try {
     fsSync.mkdirSync(root, { recursive: true });
-    fsSync.writeFileSync(getCacheIndexPath(), JSON.stringify(cacheIndex, null, 2), 'utf8');
+    fsSync.writeFileSync(tmpPath, JSON.stringify(cacheIndex, null, 2), 'utf8');
+    fsSync.renameSync(tmpPath, targetPath);
   } catch {
-    // 忽略索引写入失败。
+    try {
+      fsSync.rmSync(tmpPath, { force: true });
+    } catch {
+      // 忽略临时文件清理失败。
+    }
   }
 }
 
@@ -2154,63 +2114,6 @@ async function applyRawSidecarGps(images, byPath, byName, onProgress) {
   }
 }
 
-/** 扫描文件夹并读取全部照片的 EXIF、内嵌预览与缩略图。 */
-async function loadFolderImages(folderPath, onProgress) {
-  const images = await scanImageFolder(folderPath);
-  if (images.length === 0) return { images: [], previewDir: '' };
-
-  const previewDir = await createPreviewSession();
-
-  try {
-    const metadata = await readExifBatch(images.map((image) => image.path), {
-      onProgress: (payload) => onProgress?.({ stage: 'metadata', ...payload }),
-    });
-    const byPath = new Map();
-    const byName = new Map();
-
-    for (const entry of metadata) {
-      if (!entry) continue;
-      if (entry.SourceFile) byPath.set(normalizePathKey(entry.SourceFile), entry);
-      if (entry.FileName) byName.set(String(entry.FileName).toLowerCase(), entry);
-    }
-
-    // RAW 的伴生 XMP：若存在同名 .xmp 且包含 GPS，则以伴生文件中的坐标为准。
-    await applyRawSidecarGps(images, byPath, byName, onProgress);
-
-    const processed = await mapWithConcurrency(images, PROCESS_CONCURRENCY, async (image, index) => {
-      const meta = byPath.get(normalizePathKey(image.path)) || byName.get(image.name.toLowerCase()) || null;
-      let result;
-      try {
-        result = await processImage(image, meta, previewDir);
-      } catch (error) {
-        const gps = parseGps(meta);
-        result = {
-          name: image.name,
-          path: image.path,
-          url: image.url,
-          previewUrl: TIFF_EXTENSIONS.has(path.extname(image.name).toLowerCase()) ? null : image.url,
-          thumbnailUrl: TIFF_EXTENSIONS.has(path.extname(image.name).toLowerCase()) ? null : image.url,
-          previewKind: TIFF_EXTENSIONS.has(path.extname(image.name).toLowerCase()) ? 'none' : 'original',
-          size: image.size,
-          modifiedAt: image.modifiedAt,
-          exif: buildExifSummary(meta, image.size),
-          gps,
-          hasGps: Boolean(gps),
-          warning: error instanceof Error ? error.message : String(error),
-        };
-      }
-      onProgress?.({ stage: 'preview', current: index + 1, total: images.length, detail: image.name });
-      return result;
-    });
-
-    await saveCacheIndexAsync();
-    enforceCacheLimitSync();
-    return { images: processed, previewDir };
-  } catch (error) {
-    throw error;
-  }
-}
-
 /** 图片改动指纹：大小 + 修改时间（若存在伴生 .xmp 则一并纳入），用于刷新时判断是否需要重新读取。 */
 function buildImageSignature(image) {
   let sig = `${image.size}|${image.modifiedAt}`;
@@ -2243,6 +2146,8 @@ async function refreshFolderImages(onProgress) {
     folderSnapshot = null;
     activePreviewDir = '';
     syncFolderMenu();
+    await saveCacheIndexAsync();
+    removePreviewSessionDirs(getPreviewRoot());
     return { images: [], previewDir: '', stats: { reused: 0, refreshed: 0, removed: 0, total: 0 } };
   }
 
@@ -2634,7 +2539,8 @@ async function fetchJsonWithTimeout(url, timeoutMs = GEO_LOOKUP_TIMEOUT) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
+    // 使用 Electron net.fetch 以自动复用 session.defaultSession 的代理配置与认证回调。
+    const response = await net.fetch(url, {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
     });
@@ -2645,12 +2551,12 @@ async function fetchJsonWithTimeout(url, timeoutMs = GEO_LOOKUP_TIMEOUT) {
   }
 }
 
-/** 带超时的通用 fetch（用于测试瓦片服务连通性，不要求返回 JSON）。 */
+/** 带超时的通用 fetch（走 Electron net.fetch 自动应用代理，用于搜索/海拔/瓦片连通性测试）。 */
 async function fetchResponseWithTimeout(url, timeoutMs = 6000, { headers = {}, throwOnHttpError = true } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
+    const response = await net.fetch(url, {
       signal: controller.signal,
       headers: { Accept: 'image/avif,image/webp,image/*,*/*;q=0.8', ...headers },
     });
@@ -2748,15 +2654,25 @@ function getGpsDraftPath(folderPath) {
   return path.join(app.getPath('userData'), `unsaved-gps-${hash}.json`);
 }
 
+function safeRealpathSync(p) {
+  try {
+    return fsSync.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
 function isPathInsideCurrentFolder(targetPath) {
   if (!currentFolderPath || typeof targetPath !== 'string' || !targetPath) return false;
-  const root = path.resolve(currentFolderPath);
-  const resolved = path.resolve(targetPath);
+  const root = safeRealpathSync(currentFolderPath);
+  const resolved = safeRealpathSync(targetPath);
   const ext = path.extname(resolved).toLowerCase();
   if (!IMAGE_EXTENSIONS.has(ext)) return false;
   const normRoot = process.platform === 'win32' ? root.toLowerCase() : root;
   const normTarget = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-  return normTarget.startsWith(normRoot + path.sep);
+  // 使用 path.relative 兼容磁盘根目录（如 C:\ 或 /），并结合 realpath 防止符号链接越界。
+  const rel = path.relative(normRoot, normTarget);
+  return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
 function describeExifToolError(error) {
@@ -3015,7 +2931,38 @@ async function saveItemGps(item, batchState) {
    IPC
    -------------------------------------------------------------------------- */
 
+const EXPECTED_RENDERER_URL = pathToFileURL(path.join(__dirname, 'index.html')).href.toLowerCase();
+
+function isTrustedIpcEvent(event) {
+  const frameUrl = event?.senderFrame?.url;
+  if (typeof frameUrl !== 'string' || !frameUrl) return false;
+  const clean = frameUrl.split(/[?#]/)[0].toLowerCase();
+  return clean === EXPECTED_RENDERER_URL;
+}
+
 function registerIpcHandlers() {
+  // 通过词法作用域代理 ipcMain，统一为所有 handle / on 注入 senderFrame 来源校验（不修改原对象）。
+  const rawIpcMain = ipcMain;
+  const ipcMainGuarded = {
+    handle(channel, listener) {
+      return rawIpcMain.handle(channel, (event, ...args) => {
+        if (!isTrustedIpcEvent(event)) {
+          throw new Error('拒绝来自非本应用页面的 IPC 调用');
+        }
+        return listener(event, ...args);
+      });
+    },
+    on(channel, listener) {
+      return rawIpcMain.on(channel, (event, ...args) => {
+        if (!isTrustedIpcEvent(event)) return;
+        return listener(event, ...args);
+      });
+    },
+  };
+  return registerIpcHandlersWith(ipcMainGuarded);
+}
+
+function registerIpcHandlersWith(ipcMain) {
   ipcMain.handle('dialog:open-folder', async (event) => {
     if (!mainWindow || mainWindow.isDestroyed()) {
       return { canceled: true };
@@ -3055,7 +3002,7 @@ function registerIpcHandlers() {
       // 用户确认切换后立即作废旧加载会话，避免旧后台任务继续占用 ExifTool 队列。
       currentLoadSessionId += 1;
       folderLoading = false;
-      const scanned = await scanImageFolder(folderPath);
+      const scanned = await scanImageFolderSafe(folderPath);
       const sessionId = ++currentLoadSessionId;
       folderLoading = scanned.length > 0;
       lastOpenedFolder = folderPath;
@@ -3648,6 +3595,7 @@ function registerIpcHandlers() {
   const GAZETTEER_APPROX_MIN_SCORE = 0.8;
   const GAZETTEER_TYPE_PRIORITY = { landmark: 4, city: 3, admin1: 2, country: 1 };
   let gazetteerIndexCache = null; // null = 未加载, false = 加载失败
+  let gazetteerLoadPromise = null;
 
   function gcj02ToWgs84Main(gcjLat, gcjLon) {
     const a = 6378245.0;
@@ -3717,95 +3665,107 @@ function registerIpcHandlers() {
     return prev[n];
   }
 
-  function loadGazetteerIndex() {
+  async function loadGazetteerIndexAsync() {
     if (gazetteerIndexCache !== null) return gazetteerIndexCache || null;
+    if (gazetteerLoadPromise) return gazetteerLoadPromise;
     const filePath = path.join(__dirname, 'data', 'gazetteer.json');
-    try {
-      const raw = JSON.parse(fsSync.readFileSync(filePath, 'utf8'));
-      const rawEntries = Array.isArray(raw?.entries) ? raw.entries : [];
-      const exactMap = new Map();
-      const entries = [];
+    gazetteerLoadPromise = (async () => {
+      try {
+        const text = await fs.readFile(filePath, 'utf8');
+        const raw = JSON.parse(text);
+        const rawEntries = Array.isArray(raw?.entries) ? raw.entries : [];
+        const exactMap = new Map();
+        const entries = [];
 
-      const addExactKey = (key, record, matchRank) => {
-        if (!key) return;
-        let bucket = exactMap.get(key);
-        if (!bucket) {
-          bucket = [];
-          exactMap.set(key, bucket);
-        }
-        bucket.push({ record, matchRank });
-      };
-
-      for (const item of rawEntries) {
-        if (!item || typeof item !== 'object') continue;
-        const crs = String(item.crs || 'wgs84').toLowerCase();
-        if (crs !== 'wgs84' && crs !== 'gcj02') continue;
-        const rawLat = Number(item.lat);
-        const rawLon = Number(item.lon);
-        if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon)) continue;
-        if (rawLat < -90 || rawLat > 90 || rawLon < -180 || rawLon > 180) continue;
-        if (rawLat === 0 && rawLon === 0) continue;
-
-        const coords = crs === 'gcj02' ? gcj02ToWgs84Main(rawLat, rawLon) : { latitude: rawLat, longitude: rawLon };
-        const name = String(item.name || '').trim();
-        if (!name) continue;
-        const fullName = typeof item.fullName === 'string' ? item.fullName.trim() : '';
-        const aliases = Array.isArray(item.aliases) ? item.aliases.filter((a) => typeof a === 'string' && a.trim()) : [];
-
-        const detailParts = [];
-        if (item.admin1 && item.admin1 !== name) detailParts.push(String(item.admin1));
-        if (item.countryName && item.countryName !== name && item.countryName !== item.admin1) {
-          detailParts.push(String(item.countryName));
-        }
-
-        const termsSet = new Set();
-        const terms = [];
-        const pushTerm = (rawText, rank) => {
-          const base = normalizeGazetteerBase(rawText);
-          const compact = normalizeGazetteerCompact(rawText);
-          if (base && !termsSet.has(base)) {
-            termsSet.add(base);
-            terms.push({ base, compact, rank });
+        const addExactKey = (key, record, matchRank) => {
+          if (!key) return;
+          let bucket = exactMap.get(key);
+          if (!bucket) {
+            bucket = [];
+            exactMap.set(key, bucket);
           }
-          return { base, compact };
+          bucket.push({ record, matchRank });
         };
 
-        const nameNorm = pushTerm(name, 3);
-        const fullNorm = fullName ? pushTerm(fullName, 2) : null;
-        const aliasNorms = aliases.map((a) => pushTerm(a, 1));
+        for (const item of rawEntries) {
+          if (!item || typeof item !== 'object') continue;
+          const crs = String(item.crs || 'wgs84').toLowerCase();
+          if (crs !== 'wgs84' && crs !== 'gcj02') continue;
+          const rawLat = Number(item.lat);
+          const rawLon = Number(item.lon);
+          if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon)) continue;
+          if (rawLat < -90 || rawLat > 90 || rawLon < -180 || rawLon > 180) continue;
+          if (rawLat === 0 && rawLon === 0) continue;
 
-        const record = {
-          id: String(item.id || ''),
-          name,
-          detail: detailParts.join(' · '),
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-          typePriority: GAZETTEER_TYPE_PRIORITY[item.type] || 0,
-          importance: Number(item.importance) || 0,
-          population: Number(item.population) || 0,
-          terms,
-        };
-        entries.push(record);
+          const coords = crs === 'gcj02' ? gcj02ToWgs84Main(rawLat, rawLon) : { latitude: rawLat, longitude: rawLon };
+          const name = String(item.name || '').trim();
+          if (!name) continue;
+          const fullName = typeof item.fullName === 'string' ? item.fullName.trim() : '';
+          const aliases = Array.isArray(item.aliases) ? item.aliases.filter((a) => typeof a === 'string' && a.trim()) : [];
 
-        addExactKey(nameNorm.base, record, 3);
-        if (nameNorm.compact && nameNorm.compact !== nameNorm.base) addExactKey(nameNorm.compact, record, 3);
-        if (fullNorm) {
-          addExactKey(fullNorm.base, record, 2);
-          if (fullNorm.compact && fullNorm.compact !== fullNorm.base) addExactKey(fullNorm.compact, record, 2);
+          const detailParts = [];
+          if (item.admin1 && item.admin1 !== name) detailParts.push(String(item.admin1));
+          if (item.countryName && item.countryName !== name && item.countryName !== item.admin1) {
+            detailParts.push(String(item.countryName));
+          }
+
+          const termsSet = new Set();
+          const terms = [];
+          const pushTerm = (rawText, rank) => {
+            const base = normalizeGazetteerBase(rawText);
+            const compact = normalizeGazetteerCompact(rawText);
+            if (base && !termsSet.has(base)) {
+              termsSet.add(base);
+              terms.push({ base, compact, rank });
+            }
+            return { base, compact };
+          };
+
+          const nameNorm = pushTerm(name, 3);
+          const fullNorm = fullName ? pushTerm(fullName, 2) : null;
+          const aliasNorms = aliases.map((a) => pushTerm(a, 1));
+
+          const record = {
+            id: String(item.id || ''),
+            name,
+            detail: detailParts.join(' · '),
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            typePriority: GAZETTEER_TYPE_PRIORITY[item.type] || 0,
+            importance: Number(item.importance) || 0,
+            population: Number(item.population) || 0,
+            terms,
+          };
+          entries.push(record);
+
+          addExactKey(nameNorm.base, record, 3);
+          if (nameNorm.compact && nameNorm.compact !== nameNorm.base) addExactKey(nameNorm.compact, record, 3);
+          if (fullNorm) {
+            addExactKey(fullNorm.base, record, 2);
+            if (fullNorm.compact && fullNorm.compact !== fullNorm.base) addExactKey(fullNorm.compact, record, 2);
+          }
+          for (const an of aliasNorms) {
+            addExactKey(an.base, record, 1);
+            if (an.compact && an.compact !== an.base) addExactKey(an.compact, record, 1);
+          }
         }
-        for (const an of aliasNorms) {
-          addExactKey(an.base, record, 1);
-          if (an.compact && an.compact !== an.base) addExactKey(an.compact, record, 1);
-        }
+
+        gazetteerIndexCache = { entries, exactMap };
+        return gazetteerIndexCache;
+      } catch {
+        gazetteerIndexCache = false;
+        return null;
+      } finally {
+        gazetteerLoadPromise = null;
       }
-
-      gazetteerIndexCache = { entries, exactMap };
-      return gazetteerIndexCache;
-    } catch {
-      gazetteerIndexCache = false;
-      return null;
-    }
+    })();
+    return gazetteerLoadPromise;
   }
+
+  // 启动注册后在空闲时间异步预热离线地名库，避免首次搜索阻塞事件循环。
+  setImmediate(() => {
+    void loadGazetteerIndexAsync();
+  });
 
   function toSearchItem(record) {
     return {
@@ -3817,8 +3777,8 @@ function registerIpcHandlers() {
     };
   }
 
-  function searchGazetteerExact(query) {
-    const index = loadGazetteerIndex();
+  async function searchGazetteerExact(query) {
+    const index = await loadGazetteerIndexAsync();
     if (!index) return [];
     const qBase = normalizeGazetteerBase(query);
     const qCompact = normalizeGazetteerCompact(query);
@@ -3888,8 +3848,8 @@ function registerIpcHandlers() {
     return best;
   }
 
-  function searchGazetteerApprox(query, { minScore = GAZETTEER_APPROX_MIN_SCORE, limit = 2 } = {}) {
-    const index = loadGazetteerIndex();
+  async function searchGazetteerApprox(query, { minScore = GAZETTEER_APPROX_MIN_SCORE, limit = 2 } = {}) {
+    const index = await loadGazetteerIndexAsync();
     if (!index) return [];
     const qBase = normalizeGazetteerBase(query);
     const qCompact = normalizeGazetteerCompact(query);
@@ -3929,7 +3889,7 @@ function registerIpcHandlers() {
 
     // 1. 优先使用本地数据库：完全匹配关键词或别名（部分匹配不算），命中则直接返回，不触发远程请求与限速。
     if (preferLocal) {
-      const exactMatches = searchGazetteerExact(query);
+      const exactMatches = await searchGazetteerExact(query);
       if (exactMatches.length > 0) {
         return {
           ok: true,
@@ -3961,7 +3921,7 @@ function registerIpcHandlers() {
 
       if (!preferLocal) return remoteRes;
 
-      const approxLocal = searchGazetteerApprox(query, { minScore: GAZETTEER_APPROX_MIN_SCORE, limit: 2 });
+      const approxLocal = await searchGazetteerApprox(query, { minScore: GAZETTEER_APPROX_MIN_SCORE, limit: 2 });
 
       if (remoteRes?.ok) {
         const remoteList = Array.isArray(remoteRes.results) ? remoteRes.results : [];
@@ -4183,17 +4143,58 @@ function registerIpcHandlers() {
             results.push({ index: item?.index, ok: false, kind: 'xmp-sidecar', error: backupRes?.error || '清除失败' });
             continue;
           }
-          if (item?.gpsSource === 'raw') {
+
+          // 检测 RAW 原文件本体是否仍带有内嵌 GPS（即使用户此前看到的是 xmp 坐标，清除 xmp 后原片 GPS 仍会暴露）。
+          let embeddedGps = null;
+          try {
+            const rawMetaList = await readExifBatchOnce([filePath]);
+            embeddedGps = parseGps(Array.isArray(rawMetaList) ? rawMetaList[0] : null);
+          } catch {
+            embeddedGps = null;
+          }
+
+          // 无论 RAW 本体是否仍含 GPS，只要 .xmp 被改写，均必须同步刷新快照与 XMP 指纹，避免下次误报外部修改。
+          if (folderSnapshot) {
+            const itemKey = normalizePathKey(filePath);
+            const snapEntry = folderSnapshot.images.find((entry) => normalizePathKey(entry.path) === itemKey);
+            try {
+              const stat = await fs.stat(filePath);
+              const nextSize = stat.size;
+              const nextModifiedAt = stat.mtime.toISOString();
+              if (snapEntry) {
+                const nextImage = {
+                  ...snapEntry.result,
+                  size: nextSize,
+                  modifiedAt: nextModifiedAt,
+                  gps: embeddedGps,
+                  gpsSource: embeddedGps ? 'raw' : null,
+                  hasGps: Boolean(embeddedGps),
+                };
+                snapEntry.result = nextImage;
+                snapEntry.signature = buildImageSignature(nextImage);
+                snapEntry.xmpSnapshot = await captureXmpSnapshotAsync(filePath);
+              }
+              updateCacheEntryMetadataAfterSave(filePath, nextSize, nextModifiedAt);
+            } catch {
+              // 忽略 stat 失败。
+            }
+          }
+
+          if (embeddedGps || item?.gpsSource === 'raw') {
             results.push({
               index: item?.index,
               ok: false,
               kind: 'raw-embedded',
               rawEmbedded: true,
+              xmpCleared: true,
+              embeddedGps,
               xmpReloaded,
-              error: '已清除伴生 .xmp（如有），但原文件自带的 GPS 不会被修改',
+              error: '已清除伴生 .xmp 中的 GPS，但 RAW 原文件内部仍自带 GPS（程序不会修改 RAW 原文件）',
             });
             continue;
           }
+          results.push({ index: item?.index, ok: true, kind: 'xmp-sidecar', xmpReloaded });
+          continue;
         } else {
           const backupRes = await withFileBackup(filePath, async () => {
             const cleared = await runExifToolArgs(['-overwrite_original', '-gps:all=', filePath]);
@@ -4707,6 +4708,73 @@ if (Test-Path -LiteralPath $p -PathType Container) {
     return { ok: true };
   });
 
+  /** 网络路径带超时的单层图片扫描，避免离线/慢速 SMB 共享阻塞主进程 libuv 线程池。 */
+  async function scanNetworkImageFolderWithTimeout(folderPath, timeoutMs = 8000) {
+    const escaped = folderPath.replace(/'/g, "''");
+    const exts = Array.from(IMAGE_EXTENSIONS)
+      .map((e) => `'${e}'`)
+      .join(',');
+    const ps = `
+$p = '${escaped}'
+$allowed = @(${exts})
+if (-not (Test-Path -LiteralPath $p -PathType Container)) {
+  Write-Error '目录不存在或无法访问'
+  exit 2
+}
+$items = @()
+try {
+  $di = [System.IO.DirectoryInfo]::new($p)
+  foreach ($f in $di.EnumerateFiles()) {
+    $ext = $f.Extension.ToLowerInvariant()
+    if ($allowed -contains $ext) {
+      $items += [PSCustomObject]@{
+        name = $f.Name
+        path = $f.FullName
+        size = [int64]$f.Length
+        modifiedAt = $f.LastWriteTimeUtc.ToString('o')
+        modifiedAtMs = [int64]([DateTimeOffset]$f.LastWriteTimeUtc).ToUnixTimeMilliseconds()
+        createdAtMs = [int64]([DateTimeOffset]$f.CreationTimeUtc).ToUnixTimeMilliseconds()
+      }
+    }
+  }
+} catch {
+  Write-Error $_.Exception.Message
+  exit 3
+}
+if ($items.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject $items -Compress -Depth 2 }
+`;
+    const res = await runPowerShellEncoded(ps, timeoutMs);
+    if (res.timedOut) {
+      const err = new Error(`扫描网络文件夹超时（超过 ${Math.round(timeoutMs / 1000)} 秒），请检查网络连接或共享状态。`);
+      err.timedOut = true;
+      throw err;
+    }
+    if (!res.ok) {
+      throw new Error((res.stderr || '无法读取该网络文件夹').trim().slice(0, 200));
+    }
+    const parsed = res.stdout.trim() ? JSON.parse(res.stdout.trim()) : [];
+    const list = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+    return list
+      .filter((item) => item && typeof item.name === 'string' && typeof item.path === 'string')
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' }))
+      .map((item) => ({
+        name: item.name,
+        path: item.path,
+        url: pathToFileURL(item.path).href,
+        size: Number(item.size) || 0,
+        modifiedAt: String(item.modifiedAt || ''),
+        modifiedAtMs: Number(item.modifiedAtMs) || 0,
+        createdAtMs: Number(item.createdAtMs) > 0 ? Number(item.createdAtMs) : Number(item.modifiedAtMs) || 0,
+      }));
+  }
+
+  async function scanImageFolderSafe(folderPath, isNetworkHint = false) {
+    if (process.platform === 'win32' && (isNetworkHint || isNetworkTargetPath(folderPath))) {
+      return scanNetworkImageFolderWithTimeout(folderPath, 8000);
+    }
+    return scanImageFolder(folderPath);
+  }
+
   ipcMain.handle('folder:open-path', async (event, payload) => {
     const folderPath = typeof payload?.folderPath === 'string' ? payload.folderPath.trim() : '';
     if (!folderPath) return { canceled: true, error: '文件夹路径无效' };
@@ -4735,9 +4803,9 @@ if (Test-Path -LiteralPath $p -PathType Container) {
     rememberDialogDir(folderPath);
 
     try {
+      const scanned = await scanImageFolderSafe(folderPath, isNet);
       currentLoadSessionId += 1;
       folderLoading = false;
-      const scanned = await scanImageFolder(folderPath);
       const sessionId = ++currentLoadSessionId;
       folderLoading = scanned.length > 0;
       lastOpenedFolder = folderPath;
@@ -4773,24 +4841,11 @@ if (Test-Path -LiteralPath $p -PathType Container) {
     } catch (error) {
       return {
         canceled: true,
-        error: `无法读取该文件夹：${getErrorMessage(error)}`,
+        timedOut: Boolean(error?.timedOut),
+        error: `无法读取该文件夹：${error instanceof Error ? error.message : String(error)}`,
       };
     }
   });
-}
-
-function cleanupPreviewRoot() {
-  const root = getPreviewRoot();
-  // 默认系统临时目录可以整体删除；自定义目录只清理本程序创建的 s-* 会话目录。
-  if (!settings.general?.cacheDir) {
-    try {
-      fsSync.rmSync(root, { recursive: true, force: true });
-    } catch {
-      // 忽略清理失败。
-    }
-    return;
-  }
-  removePreviewSessionDirs(root);
 }
 
 app.whenReady().then(() => {

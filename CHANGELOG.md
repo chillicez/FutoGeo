@@ -2,6 +2,26 @@
 
 本项目遵循 [语义化版本（SemVer）](https://semver.org/lang/zh-CN/) 规范。
 
+## [1.1.1] - 2026-12-24
+
+代码审计修复与安全加固版本。
+
+### 修复
+- **草稿防误删**：用户选择「取消 / Esc」保留未保存 GPS 草稿后，增加保留守卫，防止后续点选、翻页或 `syncHistoryState()` 触发定时任务在 260ms 后静默删除草稿。
+- **渐进加载异常处理**：修复首批全部失败时后续正常批次被丢弃的问题；`load-complete` 异常中断时自动清理残留 `loading` 占位项并计入失败列表，避免编辑与保存按钮永久锁死。
+- **多选重置视图报错**：修复 `resetMapView()` 引用未定义变量 `focusMap` 导致的 `ReferenceError`。
+- **轨迹匹配索引错位**：`confirmApplyTrackMatch()` 确认应用时改为按 `filePath`（及对象引用兜底）重新定位 `state.photos` 下标，防止弹窗期间发生排序或失败项移除后写入错误照片。
+- **主进程代理覆盖**：`fetchJsonWithTimeout` 与 `fetchResponseWithTimeout` 统一改用 Electron `net.fetch`，使 IP 定位、海拔查询、地点搜索与连通性测试均自动走通用设置中的 HTTP/HTTPS/SOCKS 代理。
+- **RAW 伴生清除一致性**：清除 `.xmp` 后统一刷新 `xmpSnapshot`、`signature` 与缓存索引，避免下次操作误报外部修改；同步检测 RAW 原片是否仍含内嵌 GPS，如存在则保留原片 GPS 状态并明确提示。
+- **磁盘根目录路径校验**：`isPathInsideCurrentFolder()` 改用 `path.relative()` 判断并结合 `realpathSync`，修复 `C:\` 等根目录保存/清除/草稿失败问题并防止符号链接越界。
+- **网络共享扫描超时保护**：新增 `scanNetworkImageFolderWithTimeout()`（独立子进程 + 8 秒超时），避免 `folder:open-path` 与 `dialog:open-folder` 打开慢速或离线共享时阻塞主进程。
+- **原子写入与一致性**：`saveCacheIndexSync()` 改为临时文件 + `renameSync` 原子写入；`refreshFolderImages()` 空目录早退时补齐索引保存与旧会话目录清理；「关于」对话框许可协议文案同步为 `MITNC-1.0`。
+
+### 安全与性能
+- 所有 `ipcMain.handle` / `on` 统一注入 `senderFrame.url` 来源校验，收紧 IPC 信任边界。
+- 自定义 XYZ 瓦片 URL 与 CSP 保持一致，仅允许 `https://` 地址并在设置页明确标注。
+- 离线地名库 `data/gazetteer.json` 改为异步 `fs.readFile` 加载并在启动空闲时预热；`track-parser.js` 复用预转小写字符串并将单文件上限收敛至 20 MB；清理未使用的死代码。
+
 ## [1.1.0] - 2026-12-24
 
 功能提升版本，新增轨迹匹配、本地地名索引、地图标记拖拽、资源管理器浏览、胶片条排序与 XMP 外部修改检测。
