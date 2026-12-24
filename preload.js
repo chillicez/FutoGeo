@@ -30,6 +30,16 @@ contextBridge.exposeInMainWorld('futoGeo', {
   /** 打开系统文件夹选择框，并返回文件夹内的图片列表。 */
   openFolder: () => ipcRenderer.invoke('dialog:open-folder'),
 
+  /** 按指定路径打开文件夹（供资源管理器双击或右键使用，网络路径带超时保护）。 */
+  openFolderByPath: (folderPath, options = {}) =>
+    ipcRenderer.invoke('folder:open-path', { folderPath, isNetwork: Boolean(options?.isNetwork) }),
+
+  /** 资源管理器：列举磁盘分区与已连接网络共享、懒加载子目录、显示超时/错误对话框。 */
+  listExplorerRoots: () => ipcRenderer.invoke('explorer:list-roots'),
+  listExplorerSubdirs: (dirPath, options = {}) =>
+    ipcRenderer.invoke('explorer:list-subdirs', { dirPath, isNetwork: Boolean(options?.isNetwork) }),
+  showExplorerAlert: (payload) => ipcRenderer.invoke('explorer:show-alert', payload),
+
   /** 关闭当前文件夹，释放对它的访问并清空预览缓存。 */
   closeFolder: () => ipcRenderer.invoke('folder:close'),
 
@@ -74,6 +84,10 @@ contextBridge.exposeInMainWorld('futoGeo', {
   /** 保存布局比例（左列宽度、预览区高度、胶片条高度）。 */
   saveLayoutState: (state) => ipcRenderer.invoke('layout:save-state', state),
 
+  /** 读取 / 保存胶片条排序偏好（按生成时间 / 文件名 / 有无 GPS，升序 / 降序）。 */
+  getFilmstripSort: () => ipcRenderer.invoke('filmstrip:get-sort'),
+  saveFilmstripSort: (state) => ipcRenderer.invoke('filmstrip:save-sort', state),
+
   /** 读取上次关闭时保存的地图接口、图层类型与视图位置。 */
   getMapState: () => ipcRenderer.invoke('map:get-state'),
 
@@ -98,6 +112,9 @@ contextBridge.exposeInMainWorld('futoGeo', {
   /** 批量清除照片内存 / 磁盘 EXIF / 伴生 XMP 中的 GPS 信息。 */
   clearGpsFiles: (payload) => ipcRenderer.invoke('gps:clear-files', payload),
 
+  /** 打开 GPX / KML 轨迹文件并解析返回航点数组与摘要。 */
+  openAndParseTrack: () => ipcRenderer.invoke('track:open-and-parse'),
+
   /** 原生菜单「编辑 → 撤销 / 重做 / 复制 / 粘贴 / 取消复制 / 清除 GPS」触发。 */
   onMenuUndo: (callback) => subscribe('menu:undo', callback),
   onMenuRedo: (callback) => subscribe('menu:redo', callback),
@@ -105,6 +122,7 @@ contextBridge.exposeInMainWorld('futoGeo', {
   onMenuPasteGps: (callback) => subscribe('menu:paste-gps', callback),
   onMenuCancelCopyGps: (callback) => subscribe('menu:cancel-copy-gps', callback),
   onMenuInputGps: (callback) => subscribe('menu:input-gps', callback),
+  onMenuImportTrack: (callback) => subscribe('menu:import-track', callback),
   onMenuClearGps: (callback) => subscribe('menu:clear-gps', callback),
 
   /** 原生菜单「文件 → 设置…」触发。 */

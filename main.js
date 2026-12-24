@@ -10,6 +10,7 @@ const { pathToFileURL } = require('node:url');
 const { spawn } = require('node:child_process');
 const UTIF = require('utif');
 const { PNG } = require('pngjs');
+const { MAX_TRACK_FILE_BYTES, parseTrackContent } = require('./track-parser');
 
 const isMac = process.platform === 'darwin';
 
@@ -138,11 +139,13 @@ const DEFAULT_SETTINGS = {
     lastDialogDir: '',
   },
   window: { x: null, y: null, width: 1440, height: 900, maximized: false },
-  layout: { locked: false, leftRatio: 0.3, previewRatio: 0.5, filmstripHeight: 168 },
+  layout: { locked: false, leftRatio: 0.3, previewRatio: 0.5, filmstripHeight: 168, leftBottomTab: 'exif' },
+  filmstrip: { sortBy: 'takenAt', sortOrder: 'asc' },
   mapServices: {
     defaultProvider: 'esri',
     defaultLayer: 'satellite',
     defaultSearchEngine: 'nominatim',
+    preferLocalGazetteer: true,
     startupLocation: 'restore',
     autoSwitchRegion: true,
     domesticProvider: 'amap',
@@ -245,6 +248,15 @@ function sanitizeSettings(raw) {
     base.layout.leftRatio = clampSetting(layout.leftRatio, 0.2, 0.4, 0.3);
     base.layout.previewRatio = clampSetting(layout.previewRatio, 0.15, 0.85, 0.5);
     base.layout.filmstripHeight = Math.round(clampSetting(layout.filmstripHeight, 132, 560, 168));
+    base.layout.leftBottomTab = layout.leftBottomTab === 'explorer' ? 'explorer' : 'exif';
+  }
+
+  const filmstrip = raw.filmstrip;
+  if (filmstrip && typeof filmstrip === 'object') {
+    base.filmstrip.sortBy = ['takenAt', 'name', 'hasGps'].includes(filmstrip.sortBy)
+      ? filmstrip.sortBy
+      : 'takenAt';
+    base.filmstrip.sortOrder = filmstrip.sortOrder === 'desc' ? 'desc' : 'asc';
   }
 
   base.mapServices = sanitizeMapServices(raw.mapServices);
@@ -261,6 +273,7 @@ function sanitizeMapServices(raw) {
   }
   base.defaultLayer = raw.defaultLayer === 'street' ? 'street' : 'satellite';
   base.defaultSearchEngine = raw.defaultSearchEngine === 'tianditu' ? 'tianditu' : 'nominatim';
+  base.preferLocalGazetteer = raw.preferLocalGazetteer !== false;
   if (['restore', 'ip', 'timezone'].includes(raw.startupLocation)) {
     base.startupLocation = raw.startupLocation;
   }
@@ -781,6 +794,12 @@ function buildApplicationMenu() {
           label: '输入/修改 GPS 坐标…',
           enabled: false,
           click: () => sendMenuAction('menu:input-gps'),
+        },
+        {
+          id: 'edit-import-track',
+          label: '导入 GPX / KML 匹配 GPS…',
+          enabled: false,
+          click: () => sendMenuAction('menu:import-track'),
         },
         {
           id: 'edit-clear-gps',
@@ -1361,6 +1380,25 @@ function formatExifDate(value) {
   return text;
 }
 
+function parseExifDateMs(value) {
+  const text = pickText(value);
+  if (!text) return null;
+  const match = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?/.exec(text);
+  if (match) {
+    const [, y, mo, d, h, mi, s, frac, tz] = match;
+    const ms = frac ? Number(frac.slice(0, 3).padEnd(3, '0')) : 0;
+    if (tz) {
+      const isoTz = tz === 'Z' ? 'Z' : tz.includes(':') ? tz : `${tz.slice(0, 3)}:${tz.slice(3)}`;
+      const parsed = Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${s}.${String(ms).padStart(3, '0')}${isoTz}`);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    const localMs = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s), ms).getTime();
+    return Number.isFinite(localMs) ? localMs : null;
+  }
+  const fallback = Date.parse(text);
+  return Number.isFinite(fallback) ? fallback : null;
+}
+
 function formatCamera(make, model) {
   const brand = pickText(make);
   const name = pickText(model);
@@ -1423,13 +1461,49 @@ function parseGps(meta) {
   return { latitude, longitude, altitude };
 }
 
+function parseExifWallClockMs(value) {
+  const text = pickText(value);
+  if (!text) return null;
+  const match = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?/.exec(text);
+  if (!match) return null;
+  const ms = match[7] ? Number(match[7].slice(0, 3).padEnd(3, '0')) : 0;
+  const wallMs = Date.UTC(
+    Number(match[1]),
+    Number(match[2]) - 1,
+    Number(match[3]),
+    Number(match[4]),
+    Number(match[5]),
+    Number(match[6]),
+    ms
+  );
+  return Number.isFinite(wallMs) ? wallMs : null;
+}
+
+function parseExifOffsetMinutes(value) {
+  const text = pickText(value);
+  if (!text) return null;
+  if (text.toUpperCase() === 'Z') return 0;
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(text);
+  if (!m) return null;
+  const sign = m[1] === '-' ? -1 : 1;
+  const h = Number(m[2]);
+  const min = Number(m[3]);
+  if (!Number.isFinite(h) || !Number.isFinite(min) || h > 14 || min > 59) return null;
+  return sign * (h * 60 + min);
+}
+
 function buildExifSummary(meta, fallbackSize) {
   const source = meta || {};
   const width = firstNumber(source.ImageWidth, source.ExifImageWidth);
   const height = firstNumber(source.ImageHeight, source.ExifImageHeight);
+  const rawDate = source.DateTimeOriginal || source.CreateDate || source.ModifyDate;
+  const rawOffset = source.OffsetTimeOriginal || source.OffsetTimeDigitized || source.OffsetTime;
 
   return {
-    takenAt: formatExifDate(source.DateTimeOriginal || source.CreateDate || source.ModifyDate),
+    takenAt: formatExifDate(rawDate),
+    takenAtMs: parseExifDateMs(rawDate),
+    takenWallMs: parseExifWallClockMs(rawDate),
+    takenOffsetMin: parseExifOffsetMinutes(rawOffset),
     camera: formatCamera(source.Make, source.Model),
     lens: pickText(source.LensModel) || pickText(source.Lens),
     aperture: formatAperture(source.FNumber),
@@ -1460,12 +1534,16 @@ async function scanImageFolder(folderPath) {
       const fullPath = path.join(folderPath, name);
       try {
         const stat = await fs.stat(fullPath);
+        const modifiedAtMs = Number.isFinite(stat.mtimeMs) ? stat.mtimeMs : 0;
+        const createdAtMs = Number.isFinite(stat.birthtimeMs) && stat.birthtimeMs > 0 ? stat.birthtimeMs : modifiedAtMs;
         return {
           name,
           path: fullPath,
           url: pathToFileURL(fullPath).href,
           size: stat.size,
           modifiedAt: stat.mtime.toISOString(),
+          modifiedAtMs,
+          createdAtMs,
         };
       } catch {
         // 忽略扫描期间被移除或无法读取的文件。
@@ -1771,6 +1849,8 @@ async function processImage(image, meta, previewDir) {
         previewKind: existing.previewKind || (needsPreviewFile ? 'embedded' : 'original'),
         size: image.size,
         modifiedAt: image.modifiedAt,
+        modifiedAtMs: image.modifiedAtMs,
+        createdAtMs: image.createdAtMs,
         exif: buildExifSummary(meta, image.size),
         gps,
         gpsSource: gps ? (meta?.__futoGpsSource || (SIDECAR_RAW_EXTENSIONS.has(ext) ? 'raw' : 'exif')) : null,
@@ -1859,6 +1939,8 @@ async function processImage(image, meta, previewDir) {
     previewKind,
     size: image.size,
     modifiedAt: image.modifiedAt,
+    modifiedAtMs: image.modifiedAtMs,
+    createdAtMs: image.createdAtMs,
     exif: buildExifSummary(meta, image.size),
     gps,
     gpsSource: gps ? (meta?.__futoGpsSource || (SIDECAR_RAW_EXTENSIONS.has(ext) ? 'raw' : 'exif')) : null,
@@ -1892,6 +1974,136 @@ function findSidecarPath(filePath) {
   const upper = path.join(dir, `${base}.XMP`);
   if (fsSync.existsSync(upper)) return upper;
   return null;
+}
+
+/** 同步采集专有 RAW 伴生 XMP 的状态快照（存在性 + 大小 + mtimeMs + SHA-1），用于写入前检测外部改写。 */
+function captureXmpSnapshotSync(filePath) {
+  if (!filePath || !SIDECAR_RAW_EXTENSIONS.has(path.extname(filePath).toLowerCase())) {
+    return null;
+  }
+  const sidecarPath = findSidecarPath(filePath);
+  if (!sidecarPath) {
+    return { exists: false, path: '', size: 0, mtimeMs: 0, sha1: '' };
+  }
+  try {
+    const stat = fsSync.statSync(sidecarPath);
+    const buf = fsSync.readFileSync(sidecarPath);
+    const sha1 = crypto.createHash('sha1').update(buf).digest('hex');
+    return {
+      exists: true,
+      path: sidecarPath,
+      size: stat.size,
+      mtimeMs: Math.round(stat.mtimeMs),
+      sha1,
+    };
+  } catch {
+    return { exists: false, path: sidecarPath, size: 0, mtimeMs: 0, sha1: '' };
+  }
+}
+
+/** 异步采集专有 RAW 伴生 XMP 的状态快照。 */
+async function captureXmpSnapshotAsync(filePath) {
+  if (!filePath || !SIDECAR_RAW_EXTENSIONS.has(path.extname(filePath).toLowerCase())) {
+    return null;
+  }
+  const sidecarPath = findSidecarPath(filePath);
+  if (!sidecarPath) {
+    return { exists: false, path: '', size: 0, mtimeMs: 0, sha1: '' };
+  }
+  try {
+    const [stat, buf] = await Promise.all([fs.stat(sidecarPath), fs.readFile(sidecarPath)]);
+    const sha1 = crypto.createHash('sha1').update(buf).digest('hex');
+    return {
+      exists: true,
+      path: sidecarPath,
+      size: stat.size,
+      mtimeMs: Math.round(stat.mtimeMs),
+      sha1,
+    };
+  } catch {
+    return { exists: false, path: sidecarPath, size: 0, mtimeMs: 0, sha1: '' };
+  }
+}
+
+/**
+ * 在写入或清除伴生 .xmp 前检测是否被外部程序改写 / 新建 / 删除。
+ * 若检测到外部变更，弹窗逐张确认（支持「本次操作不再询问」勾选），确认后先重新载入最新 .xmp 再继续写入。
+ */
+async function verifyAndReloadExternalXmp(filePath, opLabel, batchState) {
+  const curr = await captureXmpSnapshotAsync(filePath);
+  const itemKey = normalizePathKey(filePath);
+  const snapEntry = folderSnapshot?.images?.find((entry) => normalizePathKey(entry.path) === itemKey) || null;
+  const prev = snapEntry?.xmpSnapshot || null;
+
+  if (!prev || !curr) {
+    return { action: 'proceed', reloaded: false, currentXmp: curr };
+  }
+
+  let changeDesc = '';
+  if (!prev.exists && curr.exists) {
+    changeDesc = '外部程序新建了同名 .xmp 伴生文件';
+  } else if (prev.exists && !curr.exists) {
+    changeDesc = '外部程序删除了同名 .xmp 伴生文件';
+  } else if (prev.exists && curr.exists && (prev.size !== curr.size || prev.sha1 !== curr.sha1)) {
+    changeDesc = '外部程序修改了同名 .xmp 伴生文件的内容';
+  }
+
+  if (!changeDesc) {
+    return { action: 'proceed', reloaded: false, currentXmp: curr };
+  }
+
+  if (!batchState.autoReloadAll && mainWindow && !mainWindow.isDestroyed()) {
+    const fileName = path.basename(curr.path || prev.path || filePath);
+    const { response, checkboxChecked } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '检测到 XMP 已被外部修改',
+      message: `文件「${fileName}」在载入后已被外部程序改动`,
+      detail: `检测结果：${changeDesc}。\n\n选择「重新载入并继续」将先读取磁盘最新 XMP（保留外部程序写入的其他标签），再执行本次${opLabel}操作。`,
+      buttons: ['重新载入并继续', '跳过此张', '取消本次操作'],
+      defaultId: 0,
+      cancelId: 1,
+      checkboxLabel: '不再询问（仅限本次操作，后续改动文件自动重新载入并写入）',
+      checkboxChecked: false,
+      noLink: true,
+    });
+    if (response === 2) {
+      batchState.canceled = true;
+      return { action: 'cancel', reloaded: false, reason: changeDesc, currentXmp: curr };
+    }
+    if (response === 1) {
+      return { action: 'skip', reloaded: false, reason: changeDesc, currentXmp: curr };
+    }
+    if (checkboxChecked) {
+      batchState.autoReloadAll = true;
+    }
+  }
+
+  // 重新载入磁盘最新 XMP 元数据并同步快照基准，再交由调用方执行写入/清除。
+  if (curr.exists && curr.path) {
+    try {
+      const reloadedMeta = await readExifBatchOnce([curr.path]);
+      const latestEntry = Array.isArray(reloadedMeta) ? reloadedMeta[0] : null;
+      const latestGps = parseGps(latestEntry);
+      if (snapEntry) {
+        snapEntry.xmpSnapshot = curr;
+        if (snapEntry.result) {
+          snapEntry.result = {
+            ...snapEntry.result,
+            gps: latestGps || snapEntry.result.gps,
+            gpsSource: latestGps ? 'xmp' : snapEntry.result.gpsSource,
+            hasGps: Boolean(latestGps || snapEntry.result.gps),
+          };
+          snapEntry.signature = buildImageSignature(snapEntry.result);
+        }
+      }
+    } catch {
+      if (snapEntry) snapEntry.xmpSnapshot = curr;
+    }
+  } else if (snapEntry) {
+    snapEntry.xmpSnapshot = curr;
+  }
+
+  return { action: 'proceed', reloaded: true, reason: changeDesc, currentXmp: curr };
 }
 
 /** 读取 RAW 伴生 XMP 中的 GPS，并合并到对应图片的元数据（其余 EXIF 仍来自 RAW 本身）。 */
@@ -2116,6 +2328,7 @@ async function refreshFolderImages(onProgress) {
     images: images.map((image) => ({
       path: image.path,
       signature: buildImageSignature(image),
+      xmpSnapshot: captureXmpSnapshotSync(image.path),
       result: image,
     })),
   };
@@ -2173,6 +2386,8 @@ function buildInitialPlaceholders(scannedImages) {
       url: image.url,
       size: image.size,
       modifiedAt: image.modifiedAt,
+      modifiedAtMs: image.modifiedAtMs,
+      createdAtMs: image.createdAtMs,
       previewUrl,
       thumbnailUrl,
       previewKind: 'none',
@@ -2308,6 +2523,7 @@ async function populateFolderSession(sessionId, folderPath, scannedImages, sende
         images: orderedValid.map((image) => ({
           path: image.path,
           signature: buildImageSignature(image),
+          xmpSnapshot: captureXmpSnapshotSync(image.path),
           result: image,
         })),
       };
@@ -2683,7 +2899,15 @@ async function runExifToolArgs(args) {
  * 单次命令里同时做 -o + -tagsFromFile + 写 GPS，在带复杂 MakerNotes 的相机上可能漏写或报错；
  * 第二步失败会删除刚生成的半成品，避免留下不可用的伴生文件。
  */
-async function saveRawSidecarGps(filePath, latitude, longitude, altitude) {
+async function saveRawSidecarGps(filePath, latitude, longitude, altitude, batchState = { autoReloadAll: false, canceled: false }) {
+  const check = await verifyAndReloadExternalXmp(filePath, '写入 GPS', batchState);
+  if (check.action === 'cancel') {
+    return { ok: false, kind: 'xmp-sidecar', canceled: true, error: '检测到 XMP 被外部修改，已取消本次保存' };
+  }
+  if (check.action === 'skip') {
+    return { ok: false, kind: 'xmp-sidecar', skipped: true, error: `检测到${check.reason}，已跳过写入` };
+  }
+
   const sidecarPath =
     findSidecarPath(filePath) ||
     path.join(path.dirname(filePath), `${path.basename(filePath, path.extname(filePath))}.xmp`);
@@ -2727,15 +2951,17 @@ async function saveRawSidecarGps(filePath, latitude, longitude, altitude) {
           error: written.error || '写入 GPS 失败，已清理未完成的伴生文件',
         };
       }
-      return { ok: true, kind: 'xmp-sidecar', targetPath: sidecarPath };
+      return { ok: true, kind: 'xmp-sidecar', targetPath: sidecarPath, xmpReloaded: Boolean(check.reloaded) };
     }
 
-    // 已有伴生文件：原地写入 GPS，保留其他 XMP 标签。
-    const written = await runExifToolArgs(['-overwrite_original', ...gpsArgs, sidecarPath]);
-    if (written.code !== 0) {
-      return { ok: false, kind: 'xmp-sidecar', targetPath: sidecarPath, error: written.error };
-    }
-    return { ok: true, kind: 'xmp-sidecar', targetPath: sidecarPath };
+    // 已有伴生文件：带原子备份原地写入 GPS，保留其他 XMP 标签。
+    return await withFileBackup(sidecarPath, async () => {
+      const written = await runExifToolArgs(['-overwrite_original', ...gpsArgs, sidecarPath]);
+      if (written.code !== 0) {
+        return { ok: false, kind: 'xmp-sidecar', targetPath: sidecarPath, error: written.error };
+      }
+      return { ok: true, kind: 'xmp-sidecar', targetPath: sidecarPath, xmpReloaded: Boolean(check.reloaded) };
+    });
   } catch (error) {
     if (isNew) await fs.rm(sidecarPath, { force: true }).catch(() => {});
     return {
@@ -2747,7 +2973,7 @@ async function saveRawSidecarGps(filePath, latitude, longitude, altitude) {
   }
 }
 
-async function saveItemGps(item) {
+async function saveItemGps(item, batchState) {
   const latitude = Number(item?.latitude);
   const longitude = Number(item?.longitude);
   const altitude = item?.altitude === null || item?.altitude === undefined ? null : Number(item.altitude);
@@ -2780,7 +3006,7 @@ async function saveItemGps(item) {
   const ext = path.extname(filePath).toLowerCase();
   // DNG 按 Adobe 约定视为自包含格式，与常规图片一样直接写入文件本体。
   if (SIDECAR_RAW_EXTENSIONS.has(ext)) {
-    return saveRawSidecarGps(filePath, latitude, longitude, altitude);
+    return saveRawSidecarGps(filePath, latitude, longitude, altitude, batchState);
   }
   return saveRegularFileGps(filePath, latitude, longitude, altitude);
 }
@@ -3019,7 +3245,8 @@ function registerIpcHandlers() {
 
   ipcMain.handle('gps:confirm-folder-action', async (_event, payload) => {
     const raw = typeof payload?.verb === 'string' ? payload.verb.trim() : '';
-    const verb = raw === '刷新文件夹' ? '刷新文件夹' : '关闭文件夹';
+    const allowed = new Set(['关闭文件夹', '刷新文件夹', '切换文件夹']);
+    const verb = allowed.has(raw) ? raw : '关闭文件夹';
     return { action: await confirmUnsavedGpsAction(verb) };
   });
 
@@ -3030,19 +3257,45 @@ function registerIpcHandlers() {
     leftRatio: settings.layout.leftRatio,
     previewRatio: settings.layout.previewRatio,
     filmstripHeight: settings.layout.filmstripHeight,
+    leftBottomTab: settings.layout.leftBottomTab === 'explorer' ? 'explorer' : 'exif',
   }));
 
   ipcMain.handle('layout:save-state', (_event, payload) => {
     if (!payload || typeof payload !== 'object') {
       return { ok: false, error: '布局状态无效' };
     }
-    settings.layout.leftRatio = clampSetting(payload.leftRatio, 0.2, 0.4, settings.layout.leftRatio);
-    settings.layout.previewRatio = clampSetting(payload.previewRatio, 0.15, 0.85, settings.layout.previewRatio);
-    settings.layout.filmstripHeight = Math.round(
-      clampSetting(payload.filmstripHeight, 132, 560, settings.layout.filmstripHeight)
-    );
+    if (payload.leftRatio !== undefined) {
+      settings.layout.leftRatio = clampSetting(payload.leftRatio, 0.2, 0.4, settings.layout.leftRatio);
+    }
+    if (payload.previewRatio !== undefined) {
+      settings.layout.previewRatio = clampSetting(payload.previewRatio, 0.15, 0.85, settings.layout.previewRatio);
+    }
+    if (payload.filmstripHeight !== undefined) {
+      settings.layout.filmstripHeight = Math.round(
+        clampSetting(payload.filmstripHeight, 132, 560, settings.layout.filmstripHeight)
+      );
+    }
+    if (payload.leftBottomTab === 'exif' || payload.leftBottomTab === 'explorer') {
+      settings.layout.leftBottomTab = payload.leftBottomTab;
+    }
     schedulePersistSettings(150);
     return { ok: true };
+  });
+
+  ipcMain.handle('filmstrip:get-sort', () => ({
+    sortBy: settings.filmstrip?.sortBy || 'takenAt',
+    sortOrder: settings.filmstrip?.sortOrder === 'desc' ? 'desc' : 'asc',
+  }));
+
+  ipcMain.handle('filmstrip:save-sort', (_event, payload) => {
+    if (!payload || typeof payload !== 'object') {
+      return { ok: false, error: '排序参数无效' };
+    }
+    const sortBy = ['takenAt', 'name', 'hasGps'].includes(payload.sortBy) ? payload.sortBy : 'takenAt';
+    const sortOrder = payload.sortOrder === 'desc' ? 'desc' : 'asc';
+    settings.filmstrip = { sortBy, sortOrder };
+    schedulePersistSettings(150);
+    return { ok: true, sortBy, sortOrder };
   });
 
   ipcMain.handle('map:get-state', async () => readMapState());
@@ -3388,26 +3641,372 @@ function registerIpcHandlers() {
     return { ok: true, results, message: results.length === 0 ? '未找到匹配地点' : '' };
   }
 
+  /* ------------------------------------------------------------------------
+     本地地名库索引（data/gazetteer.json，支持中 / 日 / 英完全匹配与高门限近似推荐）
+     ------------------------------------------------------------------------ */
+
+  const GAZETTEER_APPROX_MIN_SCORE = 0.8;
+  const GAZETTEER_TYPE_PRIORITY = { landmark: 4, city: 3, admin1: 2, country: 1 };
+  let gazetteerIndexCache = null; // null = 未加载, false = 加载失败
+
+  function gcj02ToWgs84Main(gcjLat, gcjLon) {
+    const a = 6378245.0;
+    const ee = 0.00669342162296594323;
+    const transformLat = (x, y) => {
+      let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+      ret += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;
+      ret += ((20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin((y / 3.0) * Math.PI)) * 2.0) / 3.0;
+      ret += ((160.0 * Math.sin((y / 12.0) * Math.PI) + 320 * Math.sin((y * Math.PI) / 30.0)) * 2.0) / 3.0;
+      return ret;
+    };
+    const transformLon = (x, y) => {
+      let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+      ret += ((20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0) / 3.0;
+      ret += ((20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin((x / 3.0) * Math.PI)) * 2.0) / 3.0;
+      ret += ((150.0 * Math.sin((x / 12.0) * Math.PI) + 300.0 * Math.sin((x / 30.0) * Math.PI)) * 2.0) / 3.0;
+      return ret;
+    };
+    let dLat = transformLat(gcjLon - 105.0, gcjLat - 35.0);
+    let dLon = transformLon(gcjLon - 105.0, gcjLat - 35.0);
+    const radLat = (gcjLat / 180.0) * Math.PI;
+    let magic = Math.sin(radLat);
+    magic = 1 - ee * magic * magic;
+    const sqrtMagic = Math.sqrt(magic);
+    dLat = (dLat * 180.0) / (((a * (1 - ee)) / (magic * sqrtMagic)) * Math.PI);
+    dLon = (dLon * 180.0) / ((a / sqrtMagic) * Math.cos(radLat) * Math.PI);
+    return { latitude: gcjLat - dLat, longitude: gcjLon - dLon };
+  }
+
+  function katakanaToHiragana(str) {
+    return str.replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+  }
+
+  function normalizeGazetteerBase(str) {
+    if (typeof str !== 'string') return '';
+    return katakanaToHiragana(str.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' '));
+  }
+
+  function normalizeGazetteerCompact(str) {
+    const base = normalizeGazetteerBase(str);
+    if (!base) return '';
+    return base
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[\s\-''’‘.,·•_/()（）]+/g, '');
+  }
+
+  function levenshteinDistance(a, b) {
+    const m = a.length;
+    const n = b.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    let prev = new Array(n + 1);
+    let curr = new Array(n + 1);
+    for (let j = 0; j <= n; j += 1) prev[j] = j;
+    for (let i = 1; i <= m; i += 1) {
+      curr[0] = i;
+      const ca = a.charCodeAt(i - 1);
+      for (let j = 1; j <= n; j += 1) {
+        const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+        curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      }
+      const tmp = prev;
+      prev = curr;
+      curr = tmp;
+    }
+    return prev[n];
+  }
+
+  function loadGazetteerIndex() {
+    if (gazetteerIndexCache !== null) return gazetteerIndexCache || null;
+    const filePath = path.join(__dirname, 'data', 'gazetteer.json');
+    try {
+      const raw = JSON.parse(fsSync.readFileSync(filePath, 'utf8'));
+      const rawEntries = Array.isArray(raw?.entries) ? raw.entries : [];
+      const exactMap = new Map();
+      const entries = [];
+
+      const addExactKey = (key, record, matchRank) => {
+        if (!key) return;
+        let bucket = exactMap.get(key);
+        if (!bucket) {
+          bucket = [];
+          exactMap.set(key, bucket);
+        }
+        bucket.push({ record, matchRank });
+      };
+
+      for (const item of rawEntries) {
+        if (!item || typeof item !== 'object') continue;
+        const crs = String(item.crs || 'wgs84').toLowerCase();
+        if (crs !== 'wgs84' && crs !== 'gcj02') continue;
+        const rawLat = Number(item.lat);
+        const rawLon = Number(item.lon);
+        if (!Number.isFinite(rawLat) || !Number.isFinite(rawLon)) continue;
+        if (rawLat < -90 || rawLat > 90 || rawLon < -180 || rawLon > 180) continue;
+        if (rawLat === 0 && rawLon === 0) continue;
+
+        const coords = crs === 'gcj02' ? gcj02ToWgs84Main(rawLat, rawLon) : { latitude: rawLat, longitude: rawLon };
+        const name = String(item.name || '').trim();
+        if (!name) continue;
+        const fullName = typeof item.fullName === 'string' ? item.fullName.trim() : '';
+        const aliases = Array.isArray(item.aliases) ? item.aliases.filter((a) => typeof a === 'string' && a.trim()) : [];
+
+        const detailParts = [];
+        if (item.admin1 && item.admin1 !== name) detailParts.push(String(item.admin1));
+        if (item.countryName && item.countryName !== name && item.countryName !== item.admin1) {
+          detailParts.push(String(item.countryName));
+        }
+
+        const termsSet = new Set();
+        const terms = [];
+        const pushTerm = (rawText, rank) => {
+          const base = normalizeGazetteerBase(rawText);
+          const compact = normalizeGazetteerCompact(rawText);
+          if (base && !termsSet.has(base)) {
+            termsSet.add(base);
+            terms.push({ base, compact, rank });
+          }
+          return { base, compact };
+        };
+
+        const nameNorm = pushTerm(name, 3);
+        const fullNorm = fullName ? pushTerm(fullName, 2) : null;
+        const aliasNorms = aliases.map((a) => pushTerm(a, 1));
+
+        const record = {
+          id: String(item.id || ''),
+          name,
+          detail: detailParts.join(' · '),
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          typePriority: GAZETTEER_TYPE_PRIORITY[item.type] || 0,
+          importance: Number(item.importance) || 0,
+          population: Number(item.population) || 0,
+          terms,
+        };
+        entries.push(record);
+
+        addExactKey(nameNorm.base, record, 3);
+        if (nameNorm.compact && nameNorm.compact !== nameNorm.base) addExactKey(nameNorm.compact, record, 3);
+        if (fullNorm) {
+          addExactKey(fullNorm.base, record, 2);
+          if (fullNorm.compact && fullNorm.compact !== fullNorm.base) addExactKey(fullNorm.compact, record, 2);
+        }
+        for (const an of aliasNorms) {
+          addExactKey(an.base, record, 1);
+          if (an.compact && an.compact !== an.base) addExactKey(an.compact, record, 1);
+        }
+      }
+
+      gazetteerIndexCache = { entries, exactMap };
+      return gazetteerIndexCache;
+    } catch {
+      gazetteerIndexCache = false;
+      return null;
+    }
+  }
+
+  function toSearchItem(record) {
+    return {
+      name: record.name.slice(0, 80),
+      detail: record.detail.slice(0, 120),
+      latitude: record.latitude,
+      longitude: record.longitude,
+      source: 'local',
+    };
+  }
+
+  function searchGazetteerExact(query) {
+    const index = loadGazetteerIndex();
+    if (!index) return [];
+    const qBase = normalizeGazetteerBase(query);
+    const qCompact = normalizeGazetteerCompact(query);
+    if (!qBase && !qCompact) return [];
+
+    const matched = new Map();
+    const collect = (key) => {
+      if (!key) return;
+      const bucket = index.exactMap.get(key);
+      if (!bucket) return;
+      for (const hit of bucket) {
+        const prev = matched.get(hit.record.id);
+        if (!prev || hit.matchRank > prev.matchRank) {
+          matched.set(hit.record.id, hit);
+        }
+      }
+    };
+    collect(qBase);
+    if (qCompact && qCompact !== qBase) collect(qCompact);
+
+    return Array.from(matched.values())
+      .sort((a, b) => {
+        if (b.matchRank !== a.matchRank) return b.matchRank - a.matchRank;
+        if (b.record.typePriority !== a.record.typePriority) return b.record.typePriority - a.record.typePriority;
+        if (b.record.importance !== a.record.importance) return b.record.importance - a.record.importance;
+        if (b.record.population !== a.record.population) return b.record.population - a.record.population;
+        return a.record.name.length - b.record.name.length;
+      })
+      .slice(0, 8)
+      .map((hit) => toSearchItem(hit.record));
+  }
+
+  function computeTermSimilarity(qBase, qCompact, term) {
+    const tBase = term.base;
+    const tCompact = term.compact || tBase;
+    if (!qBase || !tBase) return 0;
+    if (qBase === tBase || (qCompact && qCompact === tCompact)) return 1.0;
+
+    const cjkRe = /[\u3040-\u30ff\u3400-\u9fff]/;
+    const isCjk = cjkRe.test(qCompact || qBase);
+    const q = qCompact || qBase;
+    const t = tCompact;
+    const minLen = Math.min(q.length, t.length);
+    const maxLen = Math.max(q.length, t.length);
+    if (minLen < 2) return 0;
+
+    let best = 0;
+
+    // 1. 前缀 / 包含匹配（按长度占比打分，短串命中长串不会虚高）
+    if (t.startsWith(q) || q.startsWith(t)) {
+      const ratio = minLen / maxLen;
+      best = Math.max(best, 0.72 + 0.26 * ratio);
+    } else if (t.includes(q) || q.includes(t)) {
+      const ratio = minLen / maxLen;
+      best = Math.max(best, 0.62 + 0.34 * ratio);
+    }
+
+    // 2. 归一化 Levenshtein 编辑距离（仅用于长度 >= 4，避免中文/日文 2-3 字短词单字替换误报）
+    if (maxLen >= 4 && (!isCjk || minLen >= 4)) {
+      if (Math.abs(q.length - t.length) <= Math.ceil(maxLen * 0.25)) {
+        const dist = levenshteinDistance(q, t);
+        const sim = 1 - dist / maxLen;
+        if (sim > best) best = sim;
+      }
+    }
+
+    return best;
+  }
+
+  function searchGazetteerApprox(query, { minScore = GAZETTEER_APPROX_MIN_SCORE, limit = 2 } = {}) {
+    const index = loadGazetteerIndex();
+    if (!index) return [];
+    const qBase = normalizeGazetteerBase(query);
+    const qCompact = normalizeGazetteerCompact(query);
+    if (!qBase || (qCompact || qBase).length < 2) return [];
+
+    const scored = [];
+    for (const record of index.entries) {
+      let bestScore = 0;
+      for (const term of record.terms) {
+        const s = computeTermSimilarity(qBase, qCompact, term);
+        if (s > bestScore) {
+          bestScore = s;
+          if (bestScore >= 0.99) break;
+        }
+      }
+      if (bestScore > minScore) {
+        scored.push({ record, score: bestScore });
+      }
+    }
+
+    scored.sort((a, b) => {
+      if (Math.abs(b.score - a.score) > 0.005) return b.score - a.score;
+      if (b.record.importance !== a.record.importance) return b.record.importance - a.record.importance;
+      if (b.record.population !== a.record.population) return b.record.population - a.record.population;
+      return b.record.typePriority - a.record.typePriority;
+    });
+
+    return scored.slice(0, limit).map((item) => toSearchItem(item.record));
+  }
+
   ipcMain.handle('map:search-place', async (_event, payload) => {
     const engine = payload?.engine === 'tianditu' ? 'tianditu' : 'nominatim';
     const query = typeof payload?.query === 'string' ? payload.query.trim().slice(0, 200) : '';
     if (!query) return { ok: false, error: '请输入搜索关键词', results: [] };
 
+    const preferLocal = settings.mapServices?.preferLocalGazetteer !== false;
+
+    // 1. 优先使用本地数据库：完全匹配关键词或别名（部分匹配不算），命中则直接返回，不触发远程请求与限速。
+    if (preferLocal) {
+      const exactMatches = searchGazetteerExact(query);
+      if (exactMatches.length > 0) {
+        return {
+          ok: true,
+          results: exactMatches,
+          localResults: [],
+          source: 'local-exact',
+        };
+      }
+    }
+
+    // 2. 本地未完全命中：调用远程搜索，并按需附加高门限（> 0.8）本地近似推荐。
     const task = mapSearchQueue.then(async () => {
       const waitMs = Math.max(0, lastMapSearchAt + MAP_SEARCH_MIN_INTERVAL_MS - Date.now());
       if (waitMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
       lastMapSearchAt = Date.now();
+      let remoteRes;
       try {
-        return await executeMapSearch(engine, query);
+        remoteRes = await executeMapSearch(engine, query);
       } catch (error) {
-        return {
+        remoteRes = {
           ok: false,
+          networkError: true,
           error: error instanceof Error ? error.message : String(error),
           results: [],
         };
       }
+
+      if (!preferLocal) return remoteRes;
+
+      const approxLocal = searchGazetteerApprox(query, { minScore: GAZETTEER_APPROX_MIN_SCORE, limit: 2 });
+
+      if (remoteRes?.ok) {
+        const remoteList = Array.isArray(remoteRes.results) ? remoteRes.results : [];
+        if (remoteList.length >= 2) {
+          return {
+            ok: true,
+            results: remoteList,
+            localResults: approxLocal,
+            source: 'remote',
+          };
+        }
+        if (remoteList.length === 1) {
+          return {
+            ok: true,
+            results: remoteList,
+            localResults: [],
+            source: 'remote',
+          };
+        }
+        // 远程返回 0 条结果
+        if (approxLocal.length > 0) {
+          return {
+            ok: true,
+            results: [],
+            localResults: approxLocal,
+            remoteNotice: '无远程结果',
+            source: 'local-fallback',
+          };
+        }
+        return remoteRes;
+      }
+
+      // 远程请求失败或无法连接网络
+      if (approxLocal.length > 0) {
+        const notice = remoteRes?.missingToken ? '未配置远程搜索 Token' : '无法连接网络（远程搜索失败）';
+        return {
+          ok: true,
+          results: [],
+          localResults: approxLocal,
+          remoteNotice: notice,
+          remoteError: remoteRes?.error || '',
+          source: 'local-fallback',
+        };
+      }
+      return remoteRes;
     });
     mapSearchQueue = task.catch(() => {});
     return task;
@@ -3436,8 +4035,63 @@ function registerIpcHandlers() {
     setEnabled('edit-paste-gps', payload?.canPasteGps);
     setEnabled('edit-cancel-copy-gps', payload?.canCancelCopyGps);
     setEnabled('edit-input-gps', payload?.canInputGps);
+    setEnabled('edit-import-track', payload?.canImportTrack);
     setEnabled('edit-clear-gps', payload?.canClearGps);
     return { ok: true };
+  });
+
+  ipcMain.handle('track:open-and-parse', async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return { canceled: true };
+    const defaultPath = getFolderDialogDefaultPath();
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: '选择 GPX / KML 轨迹文件',
+      buttonLabel: '打开轨迹',
+      defaultPath,
+      properties: ['openFile'],
+      filters: [{ name: '轨迹文件 (GPX / KML)', extensions: ['gpx', 'kml'] }],
+    });
+
+    if (picked.canceled || !Array.isArray(picked.filePaths) || picked.filePaths.length === 0) {
+      return { canceled: true };
+    }
+
+    const filePath = picked.filePaths[0];
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext !== '.gpx' && ext !== '.kml') {
+      return { canceled: false, ok: false, error: '仅支持 .gpx 或 .kml 轨迹文件' };
+    }
+
+    rememberDialogDir(path.dirname(filePath));
+
+    try {
+      const stat = await fs.stat(filePath);
+      if (!stat.isFile()) {
+        return { canceled: false, ok: false, error: '所选路径不是有效文件' };
+      }
+      if (stat.size > MAX_TRACK_FILE_BYTES) {
+        return { canceled: false, ok: false, error: '轨迹文件超过 50 MB 大小限制，无法解析' };
+      }
+      const content = await fs.readFile(filePath, 'utf8');
+      const parsed = parseTrackContent(content, ext);
+      if (!parsed.ok) {
+        return { canceled: false, ok: false, error: parsed.error || '轨迹文件解析失败' };
+      }
+      return {
+        canceled: false,
+        ok: true,
+        fileName: path.basename(filePath),
+        format: parsed.format,
+        detectedOffsetMin: parsed.detectedOffsetMin,
+        pointCount: parsed.pointCount,
+        points: parsed.points,
+      };
+    } catch (error) {
+      return {
+        canceled: false,
+        ok: false,
+        error: `读取轨迹文件失败：${getErrorMessage(error)}`,
+      };
+    }
   });
 
   ipcMain.handle('gps:confirm-clear', async (_event, payload) => {
@@ -3470,7 +4124,13 @@ function registerIpcHandlers() {
   ipcMain.handle('gps:clear-files', async (_event, payload) => {
     const items = Array.isArray(payload?.items) ? payload.items : [];
     const results = [];
-    for (const item of items) {
+    const xmpBatchState = { autoReloadAll: false, canceled: false };
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (xmpBatchState.canceled) {
+        results.push({ index: item?.index, ok: false, canceled: true, error: '已取消，未清除' });
+        continue;
+      }
       const filePath = typeof item?.filePath === 'string' ? item.filePath : '';
       const clearDisk = Boolean(item?.clearDisk && filePath);
       if (!clearDisk) {
@@ -3483,8 +4143,20 @@ function registerIpcHandlers() {
       }
       const ext = path.extname(filePath).toLowerCase();
       const isSidecarRaw = SIDECAR_RAW_EXTENSIONS.has(ext);
+      let xmpReloaded = false;
       try {
         if (isSidecarRaw) {
+          const check = await verifyAndReloadExternalXmp(filePath, '清除 GPS', xmpBatchState);
+          if (check.action === 'cancel') {
+            results.push({ index: item?.index, ok: false, kind: 'xmp-sidecar', canceled: true, error: '检测到 XMP 被外部修改，已取消清除' });
+            continue;
+          }
+          if (check.action === 'skip') {
+            results.push({ index: item?.index, ok: false, kind: 'xmp-sidecar', skipped: true, error: `检测到${check.reason}，已跳过清除` });
+            continue;
+          }
+          xmpReloaded = Boolean(check.reloaded);
+
           const sidecarPath = findSidecarPath(filePath);
           if (!sidecarPath) {
             if (item?.gpsSource === 'raw') {
@@ -3497,12 +4169,18 @@ function registerIpcHandlers() {
               });
               continue;
             }
-            results.push({ index: item?.index, ok: true, kind: 'memory' });
+            results.push({ index: item?.index, ok: true, kind: 'memory', xmpReloaded });
             continue;
           }
-          const cleared = await runExifToolArgs(['-overwrite_original', '-gps:all=', sidecarPath]);
-          if (cleared.code !== 0) {
-            results.push({ index: item?.index, ok: false, kind: 'xmp-sidecar', error: cleared.error });
+          const backupRes = await withFileBackup(sidecarPath, async () => {
+            const cleared = await runExifToolArgs(['-overwrite_original', '-gps:all=', sidecarPath]);
+            if (cleared.code !== 0) {
+              return { ok: false, error: cleared.error };
+            }
+            return { ok: true };
+          });
+          if (!backupRes || !backupRes.ok) {
+            results.push({ index: item?.index, ok: false, kind: 'xmp-sidecar', error: backupRes?.error || '清除失败' });
             continue;
           }
           if (item?.gpsSource === 'raw') {
@@ -3511,6 +4189,7 @@ function registerIpcHandlers() {
               ok: false,
               kind: 'raw-embedded',
               rawEmbedded: true,
+              xmpReloaded,
               error: '已清除伴生 .xmp（如有），但原文件自带的 GPS 不会被修改',
             });
             continue;
@@ -3528,7 +4207,7 @@ function registerIpcHandlers() {
             continue;
           }
         }
-        // 更新快照与持久化缓存索引中的 size / mtime，避免下次刷新误判为像素变化。
+        // 更新快照与持久化缓存索引中的 size / mtime / XMP 快照，避免下次刷新或写入误判。
         if (folderSnapshot) {
           const itemKey = normalizePathKey(filePath);
           const snapEntry = folderSnapshot.images.find((entry) => normalizePathKey(entry.path) === itemKey);
@@ -3546,13 +4225,16 @@ function registerIpcHandlers() {
               };
               snapEntry.result = nextImage;
               snapEntry.signature = buildImageSignature(nextImage);
+              if (isSidecarRaw) {
+                snapEntry.xmpSnapshot = await captureXmpSnapshotAsync(filePath);
+              }
             }
             updateCacheEntryMetadataAfterSave(filePath, nextSize, nextModifiedAt);
           } catch {
             // 忽略 stat 失败。
           }
         }
-        results.push({ index: item?.index, ok: true, kind: isSidecarRaw ? 'xmp-sidecar' : 'original' });
+        results.push({ index: item?.index, ok: true, kind: isSidecarRaw ? 'xmp-sidecar' : 'original', xmpReloaded });
       } catch (error) {
         results.push({
           index: item?.index,
@@ -3639,9 +4321,10 @@ function registerIpcHandlers() {
     });
 
     try {
+      const xmpBatchState = { autoReloadAll: false, canceled: false };
       for (let i = 0; i < items.length; i += 1) {
         // 取消后不再调度新任务：剩余项标记为「已取消」，渲染层保留其临时坐标。
-        if (saveCancelled) {
+        if (saveCancelled || xmpBatchState.canceled) {
           for (let j = i; j < items.length; j += 1) {
             results.push(makeResult(items[j], { ok: false, error: '已取消，未写入', canceled: true }));
           }
@@ -3658,7 +4341,10 @@ function registerIpcHandlers() {
             canceled: saveCancelled,
           });
         }
-        const result = await saveItemGps(item);
+        const result = await saveItemGps(item, xmpBatchState);
+        if (xmpBatchState.canceled) {
+          saveCancelled = true;
+        }
         if (result.ok && folderSnapshot && item?.filePath) {
           const itemKey = normalizePathKey(item.filePath);
           const snapEntry = folderSnapshot.images.find((entry) => normalizePathKey(entry.path) === itemKey);
@@ -3680,6 +4366,9 @@ function registerIpcHandlers() {
               };
               snapEntry.result = nextImage;
               snapEntry.signature = buildImageSignature(nextImage);
+              if (SIDECAR_RAW_EXTENSIONS.has(path.extname(item.filePath).toLowerCase())) {
+                snapEntry.xmpSnapshot = await captureXmpSnapshotAsync(item.filePath);
+              }
               updateCacheEntryMetadataAfterSave(item.filePath, nextSize, nextModifiedAt);
             } catch {
               // 忽略 stat 失败，下次刷新会重新读取。
@@ -3729,6 +4418,364 @@ function registerIpcHandlers() {
       noLink: true,
     });
     return { ok: true };
+  });
+
+  /* ------------------------------------------------------------------------
+     资源管理器：磁盘分区 / 已连接网络资源枚举、子目录懒加载与按路径打开
+     ------------------------------------------------------------------------ */
+
+  const EXPLORER_NETWORK_TIMEOUT_MS = 3000;
+  const SYSTEM_HIDDEN_ROOT_DIRS = new Set([
+    '$recycle.bin',
+    'system volume information',
+    'config.msi',
+    'recovery',
+    'msocache',
+    '$windows.~bt',
+    '$windows.~ws',
+  ]);
+  const knownNetworkDriveLetters = new Set();
+
+  function isNetworkTargetPath(targetPath) {
+    if (typeof targetPath !== 'string') return false;
+    const trimmed = targetPath.trim();
+    if (/^\\\\/.test(trimmed)) return true;
+    const m = /^([a-zA-Z]):/.exec(trimmed);
+    if (m && knownNetworkDriveLetters.has(m[1].toUpperCase())) return true;
+    return false;
+  }
+
+  function runPowerShellEncoded(scriptText, timeoutMs = EXPLORER_NETWORK_TIMEOUT_MS) {
+    return new Promise((resolve) => {
+      if (process.platform !== 'win32') {
+        resolve({ ok: false, timedOut: false, stdout: '', stderr: 'not win32' });
+        return;
+      }
+      const wrapped =
+        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n' +
+        '$OutputEncoding = [System.Text.Encoding]::UTF8\n' +
+        scriptText;
+      const encoded = Buffer.from(wrapped, 'utf16le').toString('base64');
+      let settled = false;
+      const child = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+        { windowsHide: true }
+      );
+      let stdout = '';
+      let stderr = '';
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // 忽略终止异常。
+        }
+        resolve({ ok: false, timedOut: true, stdout, stderr: '访问超时' });
+      }, timeoutMs);
+
+      child.stdout?.on('data', (chunk) => {
+        stdout += chunk.toString('utf8');
+      });
+      child.stderr?.on('data', (chunk) => {
+        stderr += chunk.toString('utf8');
+      });
+      child.on('error', (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ ok: false, timedOut: false, stdout, stderr: getErrorMessage(err) });
+      });
+      child.on('close', (code) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ ok: code === 0, timedOut: false, stdout, stderr });
+      });
+    });
+  }
+
+  async function listExplorerRootsWindows() {
+    const ps = `
+$drives = @()
+$smbByLocal = @{}
+$smbUncOnly = @()
+try {
+  $mappings = Get-SmbMapping -ErrorAction SilentlyContinue
+  foreach ($m in $mappings) {
+    $local = if ($m.LocalPath) { $m.LocalPath.Trim().TrimEnd('\\').ToUpper() } else { '' }
+    $remote = if ($m.RemotePath) { $m.RemotePath.Trim() } else { '' }
+    if ($local -and $remote) {
+      $smbByLocal[$local] = $remote
+    } elseif (-not $local -and $remote) {
+      $smbUncOnly += [PSCustomObject]@{ name = $remote; path = $remote; kind = 'smb'; isNetwork = $true; remotePath = $remote }
+    }
+  }
+} catch {}
+
+foreach ($d in [System.IO.DriveInfo]::GetDrives()) {
+  $root = $d.Name
+  $letter = $root.TrimEnd('\\').ToUpper()
+  $type = [string]$d.DriveType
+  if ($type -eq 'Network') {
+    $remote = if ($smbByLocal.ContainsKey($letter)) { $smbByLocal[$letter] } else { '' }
+    $label = if ($remote) { "$letter ($remote)" } else { "网络驱动器 ($letter)" }
+    $drives += [PSCustomObject]@{ name = $label; path = $root; kind = 'network-drive'; isNetwork = $true; remotePath = $remote }
+  } elseif ($type -eq 'Fixed' -or $type -eq 'Removable') {
+    $vol = ''
+    try {
+      if ($d.IsReady) { $vol = [string]$d.VolumeLabel }
+    } catch {}
+    $prefix = if ($vol) { $vol } elseif ($type -eq 'Removable') { '可移动磁盘' } else { '本地磁盘' }
+    $drives += [PSCustomObject]@{ name = "$prefix ($letter)"; path = $root; kind = 'drive'; isNetwork = $false; remotePath = '' }
+  }
+}
+
+$all = @($drives) + @($smbUncOnly)
+if ($all.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject $all -Compress -Depth 3 }
+`;
+    const res = await runPowerShellEncoded(ps, 4000);
+    if (res.ok && res.stdout.trim()) {
+      try {
+        const parsed = JSON.parse(res.stdout.trim());
+        const list = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+        knownNetworkDriveLetters.clear();
+        for (const item of list) {
+          if (item?.isNetwork && typeof item.path === 'string') {
+            const m = /^([a-zA-Z]):/.exec(item.path);
+            if (m) knownNetworkDriveLetters.add(m[1].toUpperCase());
+          }
+        }
+        return list;
+      } catch {
+        // 解析失败时走兜底探测。
+      }
+    }
+
+    // 兜底：快速探测本地盘符。
+    const fallback = [];
+    for (let code = 67; code <= 90; code += 1) {
+      const letter = `${String.fromCharCode(code)}:`;
+      const root = `${letter}\\`;
+      try {
+        await fs.access(root);
+        fallback.push({ name: `磁盘 (${letter})`, path: root, kind: 'drive', isNetwork: false, remotePath: '' });
+      } catch {
+        // 忽略不存在的盘符。
+      }
+    }
+    return fallback;
+  }
+
+  async function listSubdirsWithTimeout(dirPath, isNetwork) {
+    const isDriveRoot = /^[a-zA-Z]:\\?$/.test(dirPath.trim());
+    if (process.platform === 'win32' && (isNetwork || isNetworkTargetPath(dirPath))) {
+      const escaped = dirPath.replace(/'/g, "''");
+      const ps = `
+$p = '${escaped}'
+if (-not (Test-Path -LiteralPath $p -PathType Container)) {
+  Write-Error '目录不存在或无法访问'
+  exit 2
+}
+$items = @()
+try {
+  $dirs = [System.IO.Directory]::EnumerateDirectories($p)
+  foreach ($full in $dirs) {
+    $name = [System.IO.Path]::GetFileName($full)
+    if ($name) { $items += [PSCustomObject]@{ name = $name; path = $full } }
+  }
+} catch {
+  Write-Error $_.Exception.Message
+  exit 3
+}
+if ($items.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject $items -Compress -Depth 2 }
+`;
+      const res = await runPowerShellEncoded(ps, EXPLORER_NETWORK_TIMEOUT_MS);
+      if (res.timedOut) {
+        return {
+          ok: false,
+          timedOut: true,
+          error: `访问网络路径超时（超过 ${Math.round(EXPLORER_NETWORK_TIMEOUT_MS / 1000)} 秒），请检查网络连接或共享状态。`,
+        };
+      }
+      if (!res.ok) {
+        return {
+          ok: false,
+          timedOut: false,
+          error: (res.stderr || '无法访问该网络目录').trim().slice(0, 200),
+        };
+      }
+      try {
+        const parsed = res.stdout.trim() ? JSON.parse(res.stdout.trim()) : [];
+        const rawList = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
+        const entries = rawList
+          .filter((item) => item && typeof item.name === 'string' && typeof item.path === 'string')
+          .filter((item) => !isDriveRoot || !SYSTEM_HIDDEN_ROOT_DIRS.has(item.name.toLowerCase()))
+          .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' }));
+        return { ok: true, entries };
+      } catch (err) {
+        return { ok: false, timedOut: false, error: `解析目录列表失败：${getErrorMessage(err)}` };
+      }
+    }
+
+    try {
+      const dirents = await fs.readdir(dirPath, { withFileTypes: true });
+      const entries = dirents
+        .filter((entry) => entry.isDirectory())
+        .filter((entry) => !isDriveRoot || !SYSTEM_HIDDEN_ROOT_DIRS.has(entry.name.toLowerCase()))
+        .map((entry) => ({
+          name: entry.name,
+          path: path.join(dirPath, entry.name),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' }));
+      return { ok: true, entries };
+    } catch (error) {
+      return {
+        ok: false,
+        timedOut: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  async function probeNetworkDirAccess(dirPath) {
+    const escaped = dirPath.replace(/'/g, "''");
+    const ps = `
+$p = '${escaped}'
+if (Test-Path -LiteralPath $p -PathType Container) {
+  [void][System.IO.Directory]::GetFileSystemEntries($p)
+  'OK'
+} else {
+  exit 2
+}
+`;
+    const res = await runPowerShellEncoded(ps, EXPLORER_NETWORK_TIMEOUT_MS);
+    if (res.timedOut) {
+      return {
+        ok: false,
+        timedOut: true,
+        error: `访问网络文件夹超时（超过 ${Math.round(EXPLORER_NETWORK_TIMEOUT_MS / 1000)} 秒），请检查网络连接或共享状态。`,
+      };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        timedOut: false,
+        error: '无法访问该网络文件夹，可能已断开连接或无访问权限。',
+      };
+    }
+    return { ok: true };
+  }
+
+  ipcMain.handle('explorer:list-roots', async () => {
+    try {
+      if (process.platform === 'win32') {
+        const roots = await listExplorerRootsWindows();
+        return { ok: true, roots };
+      }
+      const home = os.homedir();
+      return {
+        ok: true,
+        roots: [
+          { name: '主目录', path: home, kind: 'drive', isNetwork: false, remotePath: '' },
+          { name: '根目录 (/)', path: '/', kind: 'drive', isNetwork: false, remotePath: '' },
+        ],
+      };
+    } catch (error) {
+      return { ok: false, roots: [], error: getErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('explorer:list-subdirs', async (_event, payload) => {
+    const dirPath = typeof payload?.dirPath === 'string' ? payload.dirPath.trim() : '';
+    if (!dirPath) return { ok: false, entries: [], error: '目录路径为空' };
+    return listSubdirsWithTimeout(dirPath, Boolean(payload?.isNetwork));
+  });
+
+  ipcMain.handle('explorer:show-alert', async (_event, payload) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
+    await dialog.showMessageBox(mainWindow, {
+      type: payload?.type === 'error' ? 'error' : 'warning',
+      title: String(payload?.title || '无法访问文件夹'),
+      message: String(payload?.message || '访问文件夹失败'),
+      detail: String(payload?.detail || ''),
+      buttons: ['确定'],
+      defaultId: 0,
+      noLink: true,
+    });
+    return { ok: true };
+  });
+
+  ipcMain.handle('folder:open-path', async (event, payload) => {
+    const folderPath = typeof payload?.folderPath === 'string' ? payload.folderPath.trim() : '';
+    if (!folderPath) return { canceled: true, error: '文件夹路径无效' };
+
+    const isNet = Boolean(payload?.isNetwork) || isNetworkTargetPath(folderPath);
+    if (isNet && process.platform === 'win32') {
+      const probe = await probeNetworkDirAccess(folderPath);
+      if (!probe.ok) {
+        return {
+          canceled: true,
+          timedOut: Boolean(probe.timedOut),
+          error: probe.error,
+        };
+      }
+    } else {
+      try {
+        const stat = await fs.stat(folderPath);
+        if (!stat.isDirectory()) {
+          return { canceled: true, error: '目标路径不是有效的文件夹' };
+        }
+      } catch (error) {
+        return { canceled: true, error: `无法访问该文件夹：${getErrorMessage(error)}` };
+      }
+    }
+
+    rememberDialogDir(folderPath);
+
+    try {
+      currentLoadSessionId += 1;
+      folderLoading = false;
+      const scanned = await scanImageFolder(folderPath);
+      const sessionId = ++currentLoadSessionId;
+      folderLoading = scanned.length > 0;
+      lastOpenedFolder = folderPath;
+      currentFolderPath = scanned.length > 0 ? folderPath : '';
+      settings.lastFolder = folderPath;
+      persistSettings();
+      folderSnapshot = scanned.length > 0 ? { path: normalizePathKey(folderPath), previewDir: '', images: [] } : null;
+      syncFolderMenu();
+      syncSaveGpsMenu();
+
+      if (scanned.length === 0) {
+        return {
+          canceled: false,
+          sessionId,
+          folderPath,
+          folderName: path.basename(folderPath) || folderPath,
+          images: [],
+          progressive: false,
+        };
+      }
+
+      const placeholders = buildInitialPlaceholders(scanned);
+      void populateFolderSession(sessionId, folderPath, scanned, event.sender);
+
+      return {
+        canceled: false,
+        sessionId,
+        folderPath,
+        folderName: path.basename(folderPath) || folderPath,
+        images: placeholders,
+        progressive: true,
+      };
+    } catch (error) {
+      return {
+        canceled: true,
+        error: `无法读取该文件夹：${getErrorMessage(error)}`,
+      };
+    }
   });
 }
 

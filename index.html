@@ -206,17 +206,45 @@
           title="上下拖动调整图片预览与 EXIF 区域高度，双击恢复均分"
         ></div>
 
-        <!-- EXIF 参数表格区 -->
-        <section class="panel exif-panel" id="exifPanel" aria-label="EXIF 参数">
-          <header class="panel-head">
-            <div class="panel-title">
-              <span class="panel-icon"><svg class="icon"><use href="#i-sliders"/></svg></span>
-              <h2>EXIF 参数</h2>
+        <!-- EXIF 参数 / 资源管理器 标签区 -->
+        <section class="panel exif-panel" id="exifPanel" aria-label="EXIF 参数与资源管理器">
+          <header class="panel-head exif-panel-head">
+            <div class="exif-tabs" role="tablist" aria-label="左下角视图切换">
+              <button
+                class="exif-tab is-active"
+                id="exifTabExif"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="exifBody"
+                data-tab="exif"
+              >
+                <svg class="icon"><use href="#i-sliders"/></svg>
+                <span>EXIF 参数</span>
+              </button>
+              <button
+                class="exif-tab"
+                id="exifTabExplorer"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="explorerBody"
+                data-tab="explorer"
+              >
+                <svg class="icon"><use href="#i-folder"/></svg>
+                <span>资源管理器</span>
+              </button>
             </div>
-            <span class="pill pill-warm" id="exifSource">模拟数据</span>
+            <button
+              class="explorer-refresh-btn"
+              id="explorerRefreshRootsBtn"
+              type="button"
+              title="刷新此电脑磁盘分区与已连接网络共享"
+              hidden
+            >刷新磁盘</button>
           </header>
 
-          <div class="exif-body" id="exifBody">
+          <div class="exif-body" id="exifBody" role="tabpanel" aria-labelledby="exifTabExif">
             <table class="exif-table">
               <caption class="sr-only">当前照片的 EXIF 参数</caption>
               <tbody id="exifTableBody"></tbody>
@@ -224,6 +252,10 @@
             <div class="empty-state empty-state-inline" id="exifEmpty" hidden>
               <span>打开文件夹后，这里会显示照片的 EXIF 参数</span>
             </div>
+          </div>
+
+          <div class="explorer-body" id="explorerBody" role="tabpanel" aria-labelledby="exifTabExplorer" hidden>
+            <div class="explorer-tree" id="explorerTree" role="tree" aria-label="本地与网络文件夹树"></div>
           </div>
         </section>
       </section>
@@ -345,6 +377,24 @@
           <span class="filmstrip-mark" aria-hidden="true"></span>
           <span class="filmstrip-label">胶片条</span>
           <span class="filmstrip-count" id="filmCount">10 张</span>
+          <div class="strip-sort-controls" id="stripSortControls" aria-label="胶片条排序">
+            <select id="stripSortBy" class="strip-sort-select" aria-label="排序依据" title="选择照片排序方式">
+              <option value="takenAt">按生成时间</option>
+              <option value="name">按文件名</option>
+              <option value="hasGps">按有无 GPS</option>
+            </select>
+            <button
+              type="button"
+              id="stripSortOrderBtn"
+              class="strip-sort-order-btn"
+              aria-label="切换升序或降序"
+              title="当前升序，点击切换为降序"
+              data-order="asc"
+            >
+              <span class="strip-sort-arrow" id="stripSortArrow" aria-hidden="true">↑</span>
+              <span id="stripSortOrderText">升序</span>
+            </button>
+          </div>
         </div>
         <div class="filmstrip-tools">
           <span class="strip-load-status" id="stripLoadStatus" hidden></span>
@@ -394,6 +444,22 @@
     </button>
   </div>
 
+  <div class="map-context-menu explorer-context-menu" id="explorerContextMenu" role="menu" aria-label="资源管理器右键菜单" hidden>
+    <button class="context-menu-item" id="explorerCtxOpen" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-folder"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">打开该文件夹</span>
+      </span>
+    </button>
+    <button class="context-menu-item" id="explorerCtxRefresh" type="button" role="menuitem" hidden>
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-locate"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">重新读取文件夹</span>
+        <span class="context-menu-meta">增量扫描刷新当前文件夹</span>
+      </span>
+    </button>
+  </div>
+
   <div class="map-context-menu filmstrip-context-menu" id="filmstripContextMenu" role="menu" aria-label="胶片条右键菜单" hidden>
     <button class="context-menu-item" id="filmCtxCopyGps" type="button" role="menuitem">
       <span class="context-menu-icon"><svg class="icon"><use href="#i-pin"/></svg></span>
@@ -419,6 +485,12 @@
       <span class="context-menu-icon"><svg class="icon"><use href="#i-pin"/></svg></span>
       <span class="context-menu-body">
         <span class="context-menu-title">输入/修改 GPS 坐标…</span>
+      </span>
+    </button>
+    <button class="context-menu-item" id="filmCtxImportTrack" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-route"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">导入 GPX / KML 匹配 GPS…</span>
       </span>
     </button>
     <button class="context-menu-item context-menu-danger" id="filmCtxClearGps" type="button" role="menuitem">
@@ -583,11 +655,20 @@
               </label>
             </div>
 
-            <div class="settings-field settings-field-block">
-              <span>默认搜索服务</span>
-              <select id="setDefaultSearchEngine">
-                <option value="nominatim">OpenStreetMap（Nominatim）</option>
-              </select>
+            <div class="settings-grid settings-search-row">
+              <label class="settings-field">
+                <span>默认搜索服务</span>
+                <select id="setDefaultSearchEngine">
+                  <option value="nominatim">OpenStreetMap（Nominatim）</option>
+                </select>
+              </label>
+              <label class="settings-field settings-local-search-field">
+                <span>本地地名索引</span>
+                <span class="settings-inline-check">
+                  <input type="checkbox" id="setPreferLocalGazetteer" checked />
+                  <span>优先使用本地数据库（支持中、日、英语）</span>
+                </span>
+              </label>
             </div>
 
             <div class="settings-field settings-field-block">
@@ -790,6 +871,73 @@
     </div>
   </div>
 
+  <!-- 导入 GPX / KML 轨迹匹配照片 GPS 三列对照预览弹窗 -->
+  <div class="settings-overlay track-match-overlay" id="trackMatchOverlay" hidden>
+    <div class="track-match-dialog" role="dialog" aria-modal="true" aria-labelledby="trackMatchTitle">
+      <header class="settings-head">
+        <div class="settings-heading">
+          <h2 id="trackMatchTitle">GPX / KML 轨迹匹配预览</h2>
+          <p id="trackMatchSubtitle">轨迹时间已换算至照片时区预览，确认后仅写入临时 GPS（不修改拍摄时间）</p>
+        </div>
+        <button class="settings-close" id="trackMatchClose" type="button" aria-label="关闭">×</button>
+      </header>
+
+      <div class="track-match-controls">
+        <div class="track-ctrl-group">
+          <label class="track-ctrl-field">
+            <span>照片时区</span>
+            <select id="trackPhotoTzSelect"></select>
+          </label>
+          <div class="track-ctrl-field">
+            <span>相机时钟微调</span>
+            <div class="track-shift-inputs">
+              <input type="number" id="trackClockShiftMin" value="0" step="1" aria-label="时钟微调分钟" />
+              <span class="track-shift-unit">分</span>
+              <input type="number" id="trackClockShiftSec" value="0" step="1" aria-label="时钟微调秒" />
+              <span class="track-shift-unit">秒</span>
+              <button type="button" id="trackClockShiftReset" class="track-shift-reset" title="重置时钟微调为 0">归零</button>
+            </div>
+          </div>
+        </div>
+        <div class="track-ctrl-group">
+          <label class="track-ctrl-field">
+            <span>轨迹文件时区</span>
+            <select id="trackFileTzSelect"></select>
+          </label>
+        </div>
+      </div>
+
+      <div class="track-match-summary" id="trackMatchSummary"></div>
+
+      <div class="track-timeline-wrap" id="trackTimelineWrap">
+        <table class="track-timeline-table">
+          <thead>
+            <tr>
+              <th class="col-photo">照片时间（照片时区）</th>
+              <th class="col-ref">基准时间 / 匹配状态</th>
+              <th class="col-track">轨迹坐标时间（已换算至照片时区）</th>
+            </tr>
+          </thead>
+          <tbody id="trackTimelineBody"></tbody>
+        </table>
+      </div>
+
+      <footer class="settings-foot track-match-foot">
+        <span class="track-foot-note">确认应用后写入内存临时 GPS，支持撤销 / 重做，不修改照片拍摄时间</span>
+        <div class="track-foot-actions">
+          <button class="settings-btn" id="trackMatchCancel" type="button">取消</button>
+          <button class="settings-btn settings-btn-primary" id="trackMatchApply" type="button" disabled>确认应用（0 张）</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 轨迹预览悬浮缩略图（单节点复用） -->
+  <div class="track-thumb-tooltip" id="trackThumbTooltip" hidden>
+    <img id="trackThumbTooltipImg" alt="" />
+    <span id="trackThumbTooltipName"></span>
+  </div>
+
   <!-- 扫描大文件夹时的 Loading 遮罩，由主进程在开始解析前通知显示 -->
   <div class="loading-overlay" id="loadingOverlay" role="status" aria-live="polite" hidden>
     <div class="loading-card">
@@ -803,6 +951,7 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="map-providers.config.js"></script>
+  <script src="track-matcher.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
