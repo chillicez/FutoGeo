@@ -1,0 +1,4145 @@
+{
+  "schema": "futogeo-reverse-manifest-v1",
+  "version": 1,
+  "generatedAt": "2026-12-25T16:21:28.242Z",
+  "defaultCrs": "wgs84",
+  "crsNotes": {
+    "wgs84": "库内所有坐标与空间判定均为 WGS-84（与相机 EXIF / GPX 一致）。",
+    "gcj02": "GCJ-02 输入必须在调用前显式转换；查询接口 crs:\"gcj02\" 会先转 WGS-84 再判定并标注 convertedFrom。",
+    "forbidden": "禁止收录或标记 BD-09（bd09/baidu）；校验器会拒绝任何 bd09/baidu 标记。"
+  },
+  "usage": "仅用于坐标反查行政区名称（照片位置显示），不用于边界渲染或绘制领土/边界范围。",
+  "sources": [
+    {
+      "id": "geoboundaries",
+      "name": "geoBoundaries (gbOpen)",
+      "url": "https://www.geoboundaries.org/",
+      "license": "逐国不同：CN ADM3 / JP = ODbL 1.0（OSM 派生）；KR ADM2 = CC BY 3.0；US = Public Domain (US Census)",
+      "licenseUrl": "https://www.geoboundaries.org/licenses/",
+      "usedFor": "CN 省/区县、JP 都道府县/市区町村、KR 市道/市郡区、US 州/县边界",
+      "attribution": "Boundaries from geoBoundaries (gbOpen), https://www.geoboundaries.org/"
+    },
+    {
+      "id": "gisco-nuts",
+      "name": "Eurostat GISCO NUTS 2021 (1:10M)",
+      "url": "https://gisco-services.ec.europa.eu/distribution/v2/nuts/",
+      "license": "CC BY 4.0 (Eurostat)",
+      "licenseUrl": "https://ec.europa.eu/eurostat/web/gisco/geodata/reference-data/administrative-units-statistical-units",
+      "usedFor": "EU 一级/二级行政区边界与名称",
+      "attribution": "© European Union, 1995–2026. GISCO NUTS 2021, Eurostat"
+    },
+    {
+      "id": "gisco-lau",
+      "name": "Eurostat GISCO LAU 2021 (1:1M)",
+      "url": "https://gisco-services.ec.europa.eu/distribution/v2/lau/",
+      "license": "CC BY 4.0 (Eurostat)",
+      "licenseUrl": "https://ec.europa.eu/eurostat/web/gisco/geodata/reference-data/administrative-units-statistical-units/lau",
+      "usedFor": "EU 市镇（LAU）边界与名称",
+      "attribution": "© European Union, 1995–2026. GISCO LAU 2021, Eurostat"
+    },
+    {
+      "id": "natural-earth",
+      "name": "Natural Earth (admin 0 – 10m, admin 1 – 10m)",
+      "url": "https://www.naturalearthdata.com/",
+      "license": "Public Domain",
+      "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+      "usedFor": "全球国家级与一级行政区兜底边界、多语言国名",
+      "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com"
+    },
+    {
+      "id": "datav-reference",
+      "name": "阿里云 DataV.GeoAtlas 行政区划参考表（名称/代码/层级参考 + 少量兜底多边形）",
+      "url": "https://geo.datav.aliyun.com/areas_v3/bound/",
+      "license": "未声明开放许可，仅作名称/代码对照参考；其 GCJ-02 参考多边形仅在构建期显式转换为 WGS-84 后，用于 CN 港澳分区（admin1/admin2）与 2 个无 ADM3 数据的不设区地级市兜底",
+      "licenseUrl": "",
+      "usedFor": "CN 地级市/区县中文名、行政区划代码与归属关系；港澳分区及不设区地级市兜底多边形",
+      "attribution": "行政区划名称、代码及港澳/不设区地级市兜底几何参考 DataV.GeoAtlas；其余几何来源为 geoBoundaries"
+    }
+  ],
+  "sourceFiles": [
+    {
+      "file": "gb-CHN-ADM1.geojson",
+      "source": "geoboundaries",
+      "bytes": 262885,
+      "sha256": "a5c96cac47a6a713c21e9dfa8f0b029bbe35aa60a49ceed355a8c22996469fe3"
+    },
+    {
+      "file": "gb-CHN-ADM3.geojson",
+      "source": "geoboundaries",
+      "bytes": 34505932,
+      "sha256": "9ba89add862d9fd54bc414f1ceaa30598b483a91b5905541b87d564319e04c40"
+    },
+    {
+      "file": "gb-JPN-ADM1.geojson",
+      "source": "geoboundaries",
+      "bytes": 2236176,
+      "sha256": "b6a7f743f2de24267794ff4865c17698377f92f86501f1ce8ddfea1236fd9657"
+    },
+    {
+      "file": "gb-JPN-ADM2.geojson",
+      "source": "geoboundaries",
+      "bytes": 6423456,
+      "sha256": "813a5e8c4ff6bf078b5aad3633834ac3e1acde250514f4ba6a27cc5a2d2255c1"
+    },
+    {
+      "file": "gb-KOR-ADM1.geojson",
+      "source": "geoboundaries",
+      "bytes": 188931,
+      "sha256": "cce4b139b952f06f1220e6d972c09e6d1d9a523b3b207714fe4ea243faa37021"
+    },
+    {
+      "file": "gb-KOR-ADM2.geojson",
+      "source": "geoboundaries",
+      "bytes": 864209,
+      "sha256": "cf1e7342d497b1b83aec7f34d2857c3c75dce5ea6320a370dc7a83a0546c9209"
+    },
+    {
+      "file": "gb-USA-ADM1.geojson",
+      "source": "geoboundaries",
+      "bytes": 5469897,
+      "sha256": "146574003b8ea80bdf0d535af50a0348af5027d6532d153ddb690673ef86723d"
+    },
+    {
+      "file": "gb-USA-ADM2.geojson",
+      "source": "geoboundaries",
+      "bytes": 7938591,
+      "sha256": "42bc68fbba809131d3ed4835a6ee649cfa895cc394ae0ed6b0b8df73c45d559c"
+    },
+    {
+      "file": "nuts1.geojson",
+      "source": "gisco-nuts",
+      "bytes": 884561,
+      "sha256": "ea4743fa8bf802e4da11beb37fb01e79ed84612425e906ed85476cc49ea0a3cd"
+    },
+    {
+      "file": "nuts2.geojson",
+      "source": "gisco-nuts",
+      "bytes": 1266963,
+      "sha256": "e16464047f57ca69eab82042e6590ac14561b0892bd31c893ecc0b30189ce435"
+    },
+    {
+      "file": "nuts3.geojson",
+      "source": "gisco-nuts",
+      "bytes": 2575237,
+      "sha256": "8220cc08f4635c778bfda18a12406176728ebcd9468f4022a15b9a47cbf24b96"
+    },
+    {
+      "file": "lau2021.geojson",
+      "source": "gisco-lau",
+      "bytes": 126006913,
+      "sha256": "21685c52910b8fe6b89a6b697b9c0f9c2ec81a1e90a361f0a7971e83c70bd289"
+    },
+    {
+      "file": "ne0_10m.geojson",
+      "source": "natural-earth",
+      "bytes": 13287234,
+      "sha256": "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255"
+    },
+    {
+      "file": "ne1_10m.geojson",
+      "source": "natural-earth",
+      "bytes": 40726851,
+      "sha256": "22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5"
+    },
+    {
+      "file": "datav/110000.json",
+      "source": "datav-reference",
+      "bytes": 101117,
+      "sha256": "7a333e5737d1e69a7e90400874ec908d5cb5c6a8d8efead24c0f137345054d95"
+    },
+    {
+      "file": "datav/120000.json",
+      "source": "datav-reference",
+      "bytes": 70970,
+      "sha256": "9626c700abca708da272e03879ad98db4f1385fad11b8877481b13a0c2ef86db"
+    },
+    {
+      "file": "datav/130000.json",
+      "source": "datav-reference",
+      "bytes": 73454,
+      "sha256": "c7e8f6d81bf815b309e081b17325f73134bfa6929332e1c135398e82216f70f7"
+    },
+    {
+      "file": "datav/140000.json",
+      "source": "datav-reference",
+      "bytes": 60906,
+      "sha256": "5da8144cc2d3a6ab6be40a63fd2ed099a33f1deae8e727214542e73f410ff607"
+    },
+    {
+      "file": "datav/150000.json",
+      "source": "datav-reference",
+      "bytes": 79281,
+      "sha256": "9a4a3b95d903b064c8e815b78d4f80f391b4bdafd3b52dabd854755457385660"
+    },
+    {
+      "file": "datav/210000.json",
+      "source": "datav-reference",
+      "bytes": 161469,
+      "sha256": "679ec739045413f4de0898a9d6a7957f6ffc551809f3f52c786a30d6242b02c5"
+    },
+    {
+      "file": "datav/220000.json",
+      "source": "datav-reference",
+      "bytes": 147299,
+      "sha256": "828be8771e676322a81f560611821230d66e1e1dca87308efd7865b27423e605"
+    },
+    {
+      "file": "datav/230000.json",
+      "source": "datav-reference",
+      "bytes": 146797,
+      "sha256": "f8d3bdbee4068811237efd23fe349a4c6e3bc99334079f9746f19e7df5ea4854"
+    },
+    {
+      "file": "datav/310000.json",
+      "source": "datav-reference",
+      "bytes": 83280,
+      "sha256": "f699513d5eb63d56350018d90db92345aeefc88c9e4f76197ea405178b6c31ae"
+    },
+    {
+      "file": "datav/320000.json",
+      "source": "datav-reference",
+      "bytes": 97545,
+      "sha256": "6af17f07a3c83bad7d4d552efdd7f59ba8f7574363d1a686f59bc1d0f91733e7"
+    },
+    {
+      "file": "datav/330000.json",
+      "source": "datav-reference",
+      "bytes": 120401,
+      "sha256": "f87241d47687264861aa619b8dc37ffeb61a2be5d6018a8c01ec0ce0acb5cb38"
+    },
+    {
+      "file": "datav/340000.json",
+      "source": "datav-reference",
+      "bytes": 127323,
+      "sha256": "7ca3290e0458f34086df4d61fa9804e2c624d55dfe5f8f6a841844b5dcd43207"
+    },
+    {
+      "file": "datav/350000.json",
+      "source": "datav-reference",
+      "bytes": 114243,
+      "sha256": "0c749acd0048a5042a5ee701ddd5a87c17ff91afb9b728d23b7253799135b58f"
+    },
+    {
+      "file": "datav/360000.json",
+      "source": "datav-reference",
+      "bytes": 121694,
+      "sha256": "ee9696faaca6e644fb0f1aebfc0bd800beb938dd2eb1737fcb8b244072405d9e"
+    },
+    {
+      "file": "datav/370000.json",
+      "source": "datav-reference",
+      "bytes": 167872,
+      "sha256": "04d600e257db17869aa7fabcfcd6a87a7236791a7f02dd891636f5f58da0133f"
+    },
+    {
+      "file": "datav/410000.json",
+      "source": "datav-reference",
+      "bytes": 153774,
+      "sha256": "34119256db754324763c8484122d71524818c9cec974207bd27a9aafe2d8ad63"
+    },
+    {
+      "file": "datav/420000.json",
+      "source": "datav-reference",
+      "bytes": 155792,
+      "sha256": "0acb559fcfe2ab2c5d2707c2477e60facdf4328ad89b8ab7d9126c5166675502"
+    },
+    {
+      "file": "datav/430000.json",
+      "source": "datav-reference",
+      "bytes": 175676,
+      "sha256": "091cb4e77e2bc73fb37c8a9b3b174db9b2008db5f544a7156f5a8ad34e77dd66"
+    },
+    {
+      "file": "datav/440000.json",
+      "source": "datav-reference",
+      "bytes": 192961,
+      "sha256": "209ad617a296b154c4fd0828180b2a9ab2b270044990ab34e72a344ce913c8c7"
+    },
+    {
+      "file": "datav/450000.json",
+      "source": "datav-reference",
+      "bytes": 167980,
+      "sha256": "5bdcaa8808d78065be4a496718b449c5b97d1ef27900bbfcd2407f69c5f6c041"
+    },
+    {
+      "file": "datav/460000.json",
+      "source": "datav-reference",
+      "bytes": 34123,
+      "sha256": "ae44b392cf32ff7f7df5466ca16fa7f1b70b9fb9c36f00f54d6f142d011c65e4"
+    },
+    {
+      "file": "datav/500000.json",
+      "source": "datav-reference",
+      "bytes": 162145,
+      "sha256": "ab7c6769ee2c8941054b71d82261eae5385e237354aea1887e00c416872c457d"
+    },
+    {
+      "file": "datav/510000.json",
+      "source": "datav-reference",
+      "bytes": 164814,
+      "sha256": "e8e3a3820d97ca3453c18c6335703f4e4f93df95ba394a1259eebab59e7072b1"
+    },
+    {
+      "file": "datav/520000.json",
+      "source": "datav-reference",
+      "bytes": 130185,
+      "sha256": "3336ddee76a8d33a5841f928c764ec4e4bb33988ec59d08efc75000251af1cf6"
+    },
+    {
+      "file": "datav/530000.json",
+      "source": "datav-reference",
+      "bytes": 122596,
+      "sha256": "c11c7adf7581fc53e965bf0fd2b3217213f118c59ebddf4cab929c51ee00aa6e"
+    },
+    {
+      "file": "datav/540000.json",
+      "source": "datav-reference",
+      "bytes": 134516,
+      "sha256": "ba95ab3f6b9183942c183d66d1258ac710dcdf9cb49c51f79915532379747c81"
+    },
+    {
+      "file": "datav/610000.json",
+      "source": "datav-reference",
+      "bytes": 71735,
+      "sha256": "969ca94cc865bf3a37c22e30d7c0125196fd22175f7c212953185f7c67921682"
+    },
+    {
+      "file": "datav/620000.json",
+      "source": "datav-reference",
+      "bytes": 105622,
+      "sha256": "5252d2ce49a7b6f721d5ca9404a2960b428fab09b6f62256fe62db0218d1123e"
+    },
+    {
+      "file": "datav/630000.json",
+      "source": "datav-reference",
+      "bytes": 97941,
+      "sha256": "42caf689c3c37630aa725bac2351153bac00fb626a01fbe5f141c3a279706936"
+    },
+    {
+      "file": "datav/640000.json",
+      "source": "datav-reference",
+      "bytes": 49533,
+      "sha256": "99e03114c3f7dff3fad5b87a88ddf2fb08687d117c62bf999236191ca29d78f9"
+    },
+    {
+      "file": "datav/650000.json",
+      "source": "datav-reference",
+      "bytes": 119226,
+      "sha256": "587b5069eddcad4b5a2f784380351f756f0ba955211721091b85a6528ae74745"
+    },
+    {
+      "file": "datav/810000.json",
+      "source": "datav-reference",
+      "bytes": 132725,
+      "sha256": "69ae74ef15e964508e6619763affbbff669295e23db0ab487350b7a060aa2bc9"
+    },
+    {
+      "file": "datav/820000.json",
+      "source": "datav-reference",
+      "bytes": 13423,
+      "sha256": "54a6c69e0007640b25d45b44357037fb40bce2e0e36e7a9026ebcbdfa7cfb19a"
+    },
+    {
+      "file": "datav-county/130100.json",
+      "source": "datav-reference",
+      "bytes": 142974,
+      "sha256": "556b51cd1f2b058e6e0b3f62939f68891f6f45c6284e6d3bb5fbf87ca4212e7b"
+    },
+    {
+      "file": "datav-county/130200.json",
+      "source": "datav-reference",
+      "bytes": 70380,
+      "sha256": "f2daf09abac73ea65c502e645d3571354ef10753d3d3493a99d82ed581489686"
+    },
+    {
+      "file": "datav-county/130300.json",
+      "source": "datav-reference",
+      "bytes": 62474,
+      "sha256": "9d735cfb18f580e7322574882fd80ec8c90fd80f1ab6a345b4d7f06d596d5028"
+    },
+    {
+      "file": "datav-county/130400.json",
+      "source": "datav-reference",
+      "bytes": 114092,
+      "sha256": "08d516a709c49656f085c88562b5adffdf5bcc9d1617c26abd81e70dd86d725f"
+    },
+    {
+      "file": "datav-county/130500.json",
+      "source": "datav-reference",
+      "bytes": 111714,
+      "sha256": "93910c6d3b8b2a5ce359862ae6de81b929916630430a24d0ab27adeea3b803a7"
+    },
+    {
+      "file": "datav-county/130600.json",
+      "source": "datav-reference",
+      "bytes": 118488,
+      "sha256": "2a3b23b39ca2691064f88f3cb5c2aa8c3c97d157dae4cf6725900703132aeac9"
+    },
+    {
+      "file": "datav-county/130700.json",
+      "source": "datav-reference",
+      "bytes": 108432,
+      "sha256": "757ca6fa935733f9f397dedf5ac9b58ebf4dded6cb3741c524c00916b090a12b"
+    },
+    {
+      "file": "datav-county/130800.json",
+      "source": "datav-reference",
+      "bytes": 89214,
+      "sha256": "7a3b61fdadf81c5d318280ddd7dc684b58c6f790e198fe219efa5be99cb67f66"
+    },
+    {
+      "file": "datav-county/130900.json",
+      "source": "datav-reference",
+      "bytes": 133734,
+      "sha256": "7a641ec8328bc40df33a4487033757e71c3157a0706bb723675e5c2a846767b5"
+    },
+    {
+      "file": "datav-county/131000.json",
+      "source": "datav-reference",
+      "bytes": 50953,
+      "sha256": "7d2f6a083b44c98e4b3834f2ea3e08588a48cdf38b3158f91055f584376588bc"
+    },
+    {
+      "file": "datav-county/131100.json",
+      "source": "datav-reference",
+      "bytes": 89121,
+      "sha256": "3582aa5b7385db9988610adbdc9f83637c42ec834d65e783cc11154a232c012f"
+    },
+    {
+      "file": "datav-county/140100.json",
+      "source": "datav-reference",
+      "bytes": 63198,
+      "sha256": "805882eee96aa527a2b6e18af2ea6050d6625dc4615e3a8ff84aa60d06ad936e"
+    },
+    {
+      "file": "datav-county/140200.json",
+      "source": "datav-reference",
+      "bytes": 46564,
+      "sha256": "cf8e9cd2dc9f42c00779df700a0fb97577af4975637ff8dc805c1b6eae02814c"
+    },
+    {
+      "file": "datav-county/140300.json",
+      "source": "datav-reference",
+      "bytes": 29036,
+      "sha256": "4da833f8187ff96c105adba8e6be321376a5edb7a8fd5a6cb77957eb6ac69ab2"
+    },
+    {
+      "file": "datav-county/140400.json",
+      "source": "datav-reference",
+      "bytes": 67464,
+      "sha256": "8e83ab9976bd85aeee37b828ca2b1149517bb87cd0b1009f003e8335dbf4149e"
+    },
+    {
+      "file": "datav-county/140500.json",
+      "source": "datav-reference",
+      "bytes": 43418,
+      "sha256": "124c7e950979f76e390999b8259cddbea51fd8a738fb166aad13bf7ddd9a41a8"
+    },
+    {
+      "file": "datav-county/140600.json",
+      "source": "datav-reference",
+      "bytes": 44130,
+      "sha256": "0c4dce9d473594cfb9c22428faf19e43f7de088c99aaf22cbe365e57c4b51f44"
+    },
+    {
+      "file": "datav-county/140700.json",
+      "source": "datav-reference",
+      "bytes": 72158,
+      "sha256": "3c35cd60fff8723fab73335ce757b21073c5774791186cd18c7e3ef262605a49"
+    },
+    {
+      "file": "datav-county/140800.json",
+      "source": "datav-reference",
+      "bytes": 94336,
+      "sha256": "7d751564ce9c6263c9e4417fb031150867d8b74a07fb4fc457fad8b7dc68c520"
+    },
+    {
+      "file": "datav-county/140900.json",
+      "source": "datav-reference",
+      "bytes": 69906,
+      "sha256": "89703a4890b0a7d14438cb818648128eeac35be2309f060f0e2103abef7e7965"
+    },
+    {
+      "file": "datav-county/141000.json",
+      "source": "datav-reference",
+      "bytes": 91031,
+      "sha256": "eab420a3764f876ddcd5023b08ff317e13a13fe8e3b19ad5bf68932379d3a19d"
+    },
+    {
+      "file": "datav-county/141100.json",
+      "source": "datav-reference",
+      "bytes": 69701,
+      "sha256": "ab99967d4b45088afbe6de0ce60621afa32a7d4dbe6510bdaa8f83730e1a3574"
+    },
+    {
+      "file": "datav-county/150100.json",
+      "source": "datav-reference",
+      "bytes": 59930,
+      "sha256": "ed6151081fe2c6191b5caf9bc4a93def606fc5095378d707c49c7d6d914ac38c"
+    },
+    {
+      "file": "datav-county/150200.json",
+      "source": "datav-reference",
+      "bytes": 49838,
+      "sha256": "691428ae66c77eeb3ca6b06607c7174e09f0f9ef0af985d987bbc155660e9050"
+    },
+    {
+      "file": "datav-county/150300.json",
+      "source": "datav-reference",
+      "bytes": 9509,
+      "sha256": "4aa09c49b3963ed07c571fdc8c9e490d4118be2f8e7dac4a30d5183f375974ca"
+    },
+    {
+      "file": "datav-county/150400.json",
+      "source": "datav-reference",
+      "bytes": 79043,
+      "sha256": "f8dea9f4b14803577b9ac9fce6f7ae88e6567d4054a66d73c034427be92b315d"
+    },
+    {
+      "file": "datav-county/150500.json",
+      "source": "datav-reference",
+      "bytes": 56293,
+      "sha256": "947ac06c8f7279c7a5d148995bed82e7555284e240797266feaac00471d3339b"
+    },
+    {
+      "file": "datav-county/150600.json",
+      "source": "datav-reference",
+      "bytes": 55908,
+      "sha256": "6d8f6e0013618cb2917b5eab92e86f234f96f7cb3404dd76742c8c97d4b2c981"
+    },
+    {
+      "file": "datav-county/150700.json",
+      "source": "datav-reference",
+      "bytes": 90671,
+      "sha256": "8b547b87a552c280e09a18304574224a1563a051010cdf1f51489f0c9c2db30b"
+    },
+    {
+      "file": "datav-county/150800.json",
+      "source": "datav-reference",
+      "bytes": 59484,
+      "sha256": "521bc71bc492118f72190063424e007b91e74b664c32fcc857c8017f3ed48d98"
+    },
+    {
+      "file": "datav-county/150900.json",
+      "source": "datav-reference",
+      "bytes": 56357,
+      "sha256": "79d0aa67951072c10732f1e62d8ec8b2a77ffe20afe77ffec82ff42727dc5dad"
+    },
+    {
+      "file": "datav-county/152200.json",
+      "source": "datav-reference",
+      "bytes": 50987,
+      "sha256": "ea87ce01084354d807dedaa5896f6f6b1954c1390caa9c77687c6f7acf079e4b"
+    },
+    {
+      "file": "datav-county/152500.json",
+      "source": "datav-reference",
+      "bytes": 64761,
+      "sha256": "94c24bcb750b4749cbc4e2c41fb269562c5147b023c8f64eb3ac0ba0ce8b9847"
+    },
+    {
+      "file": "datav-county/152900.json",
+      "source": "datav-reference",
+      "bytes": 22578,
+      "sha256": "5a39cd1199c790a27dd9d64cd48d0a1ec25dbecf477f54365f18574fa3434975"
+    },
+    {
+      "file": "datav-county/210100.json",
+      "source": "datav-reference",
+      "bytes": 71243,
+      "sha256": "bc80ff7db3fa6c1032ac3a7d267a3c71c8f3ea77514f8306b22f0af2a508cc9a"
+    },
+    {
+      "file": "datav-county/210200.json",
+      "source": "datav-reference",
+      "bytes": 107962,
+      "sha256": "25c543cdd88366d2d7df19fe4b067f5d1aac93b6a4baab5284caa7dc4df4a1e2"
+    },
+    {
+      "file": "datav-county/210300.json",
+      "source": "datav-reference",
+      "bytes": 33703,
+      "sha256": "f2a1d795365daa0c40c0be122456f4650b6b870cb38db2d296394be2feaaee4e"
+    },
+    {
+      "file": "datav-county/210400.json",
+      "source": "datav-reference",
+      "bytes": 74996,
+      "sha256": "033924ae0a06a74f64bb821a420917a15048962c04bc9fdb9aa0e8d8242af5b0"
+    },
+    {
+      "file": "datav-county/210500.json",
+      "source": "datav-reference",
+      "bytes": 58972,
+      "sha256": "48a50c3a825969bfebd8d5d977dc1ca11ec6345a9fa00d9d177c74e532adbcec"
+    },
+    {
+      "file": "datav-county/210600.json",
+      "source": "datav-reference",
+      "bytes": 78121,
+      "sha256": "a9b6b256978c58752b542b8ba0409e5bc562905d84b326f29eb60932ed5f1714"
+    },
+    {
+      "file": "datav-county/210700.json",
+      "source": "datav-reference",
+      "bytes": 68526,
+      "sha256": "2ab1c3de0cfbb8e77946717f0cdb267786299dc3416b5ed9641420b6e6f4842f"
+    },
+    {
+      "file": "datav-county/210800.json",
+      "source": "datav-reference",
+      "bytes": 46702,
+      "sha256": "c104040aeb71c159cf5fc9d92b153bc4e537b8af4664cc5cf927102d1fffbd31"
+    },
+    {
+      "file": "datav-county/210900.json",
+      "source": "datav-reference",
+      "bytes": 64968,
+      "sha256": "6b9fc855add175d4bb0eefc4eed3aaa4e0167ab6d24afb5282259f4242da7eff"
+    },
+    {
+      "file": "datav-county/211000.json",
+      "source": "datav-reference",
+      "bytes": 58557,
+      "sha256": "e5bad656d7e4b8958c68ae5d326db23e6f5b197844df8ca64ea86e5b0289d103"
+    },
+    {
+      "file": "datav-county/211100.json",
+      "source": "datav-reference",
+      "bytes": 41229,
+      "sha256": "c0007b2578f2d7b9471b2e77c25c2a07fbba85305922c0b69d657a117d07642c"
+    },
+    {
+      "file": "datav-county/211200.json",
+      "source": "datav-reference",
+      "bytes": 63727,
+      "sha256": "26ba45fef6ea457b8f7e15c3eeec610e5f5b0c841bb9ee018da6bded98215e0c"
+    },
+    {
+      "file": "datav-county/211300.json",
+      "source": "datav-reference",
+      "bytes": 59413,
+      "sha256": "5840c8567fcee8cf20d1b55a987b30eb145dd2e8c9839463c623aca7feb6bc6e"
+    },
+    {
+      "file": "datav-county/211400.json",
+      "source": "datav-reference",
+      "bytes": 61911,
+      "sha256": "bf63cc5760c989eb5c79886feb99ea0aeeafe8a098dd9c62ed282e97aa6aa8e7"
+    },
+    {
+      "file": "datav-county/220100.json",
+      "source": "datav-reference",
+      "bytes": 104626,
+      "sha256": "686a6acd71a215ac4a3cbd08147f79e07f7cbad424a16bddc0b5476a1325f290"
+    },
+    {
+      "file": "datav-county/220200.json",
+      "source": "datav-reference",
+      "bytes": 98114,
+      "sha256": "9901ee7d96a7f434d0b47f61bbfbc5329edc5afa0b786898736184b9f743955b"
+    },
+    {
+      "file": "datav-county/220300.json",
+      "source": "datav-reference",
+      "bytes": 69591,
+      "sha256": "13a77abb9f6924b2328a4385920a6134bd5732d75e6b99b3290818f1a3acf85d"
+    },
+    {
+      "file": "datav-county/220400.json",
+      "source": "datav-reference",
+      "bytes": 52673,
+      "sha256": "b11325f73fe71236c1c12d5e75b705845bfc0a0a53538f7f03ed1c16e28b2e27"
+    },
+    {
+      "file": "datav-county/220500.json",
+      "source": "datav-reference",
+      "bytes": 71883,
+      "sha256": "0a3171ff7445f26b2ade73f9fb9eb9fddbda94ef7d75bbbcde99649b5e52b9c3"
+    },
+    {
+      "file": "datav-county/220600.json",
+      "source": "datav-reference",
+      "bytes": 64452,
+      "sha256": "e822d22a9054986e29d33e48103db4dd3b4408b7ffe95d81cda70b4b29deb90c"
+    },
+    {
+      "file": "datav-county/220700.json",
+      "source": "datav-reference",
+      "bytes": 44815,
+      "sha256": "962156e941d3c17f5a8b8ec93043b0393555a9aba1150ac2d3797a5901c60f44"
+    },
+    {
+      "file": "datav-county/220800.json",
+      "source": "datav-reference",
+      "bytes": 48374,
+      "sha256": "2182ee8a7f6b5d6020c2389f36b0adb3952a054213f7e80c7013dbaf3aaa637e"
+    },
+    {
+      "file": "datav-county/222400.json",
+      "source": "datav-reference",
+      "bytes": 117157,
+      "sha256": "3c8faadf85ff555be960f86077dfd411fa9da494dc57d564d3429cc44b2e33a7"
+    },
+    {
+      "file": "datav-county/230100.json",
+      "source": "datav-reference",
+      "bytes": 177590,
+      "sha256": "c2df24cde9176569814ce9f0d890b6a6d062fdae90ed3b7c1ce7052658748d60"
+    },
+    {
+      "file": "datav-county/230200.json",
+      "source": "datav-reference",
+      "bytes": 60276,
+      "sha256": "b4192712fa3309e013d18be36abd9fa59f22de326ee7e73ebb1cbc2815d3abe4"
+    },
+    {
+      "file": "datav-county/230300.json",
+      "source": "datav-reference",
+      "bytes": 69678,
+      "sha256": "67be3ae4326c292b2529510ebe97418f2ca2453be9231104e74a8120f112d693"
+    },
+    {
+      "file": "datav-county/230400.json",
+      "source": "datav-reference",
+      "bytes": 51731,
+      "sha256": "f143b67a036ff634f0c73ff65de4193cafcddc68a9f8d88fdbfc0a1620f7c1ab"
+    },
+    {
+      "file": "datav-county/230500.json",
+      "source": "datav-reference",
+      "bytes": 67641,
+      "sha256": "113e3a24efb2c4118144a1fb7e412f09e93d7c3512b037560c5850f4caa412a8"
+    },
+    {
+      "file": "datav-county/230600.json",
+      "source": "datav-reference",
+      "bytes": 46683,
+      "sha256": "b2a6411e0759d370ba089a8770735014044d62959fcd9043e09ce4abeb881ef5"
+    },
+    {
+      "file": "datav-county/230700.json",
+      "source": "datav-reference",
+      "bytes": 46676,
+      "sha256": "039909225ec103a6bdaee0ce739418bbc777dcc2bfa9f22ac6e03295fc6afd8e"
+    },
+    {
+      "file": "datav-county/230800.json",
+      "source": "datav-reference",
+      "bytes": 94174,
+      "sha256": "32100b64a697662e91d3bac459b7ceb51f1f088dc6dc4ec52faa762ad8acb17d"
+    },
+    {
+      "file": "datav-county/230900.json",
+      "source": "datav-reference",
+      "bytes": 68083,
+      "sha256": "7707e87210cf7a0da0a60ae26150932c100702096e312769b782b922e9bac620"
+    },
+    {
+      "file": "datav-county/231000.json",
+      "source": "datav-reference",
+      "bytes": 107023,
+      "sha256": "e325f71828446a3659cadd82af31fff56116dfa41bb7d986ca84b9384b3dc0f0"
+    },
+    {
+      "file": "datav-county/231100.json",
+      "source": "datav-reference",
+      "bytes": 63307,
+      "sha256": "085edcdf23d66e2a49b91f3d464cde32101235396960b20be5acf8a59e3137f1"
+    },
+    {
+      "file": "datav-county/231200.json",
+      "source": "datav-reference",
+      "bytes": 107396,
+      "sha256": "51cf7ab8da17003731b7d903fc118a76085601734fe0f2e520f18174e19c2c98"
+    },
+    {
+      "file": "datav-county/232700.json",
+      "source": "datav-reference",
+      "bytes": 46080,
+      "sha256": "ab979113def3d93225ef3ab39a621598bdcf6ff8318ee01e9d68fdf409e7f87f"
+    },
+    {
+      "file": "datav-county/320100.json",
+      "source": "datav-reference",
+      "bytes": 60834,
+      "sha256": "14871d1526fb14cc967a33aa06df20f157ad7b0759b7d9281be377f2e1adac6d"
+    },
+    {
+      "file": "datav-county/320200.json",
+      "source": "datav-reference",
+      "bytes": 35937,
+      "sha256": "e80d4da545916413c6a71a2bf3a24fcacddf13738bddc99403e2c52a6d8c90e7"
+    },
+    {
+      "file": "datav-county/320300.json",
+      "source": "datav-reference",
+      "bytes": 82054,
+      "sha256": "f1c696a1fed93c883a31dc60c6c608ffad6f6c99d1def14667983e8c47356f05"
+    },
+    {
+      "file": "datav-county/320400.json",
+      "source": "datav-reference",
+      "bytes": 39052,
+      "sha256": "2a5952c2469f1cdf93e8b075a822146f771f56cc9a3312a673fcfbff00ed0215"
+    },
+    {
+      "file": "datav-county/320500.json",
+      "source": "datav-reference",
+      "bytes": 57252,
+      "sha256": "37dddced21487e8983b1f3e8ce2ad6fe116dbe4cd938952b4aec02d355939955"
+    },
+    {
+      "file": "datav-county/320600.json",
+      "source": "datav-reference",
+      "bytes": 41072,
+      "sha256": "c2d3d9fc1628d431cb4d0d9d3f36f3677427c93def1d049a7c618e7ddec83920"
+    },
+    {
+      "file": "datav-county/320700.json",
+      "source": "datav-reference",
+      "bytes": 41716,
+      "sha256": "b2943831f48b4e0e17f94b7613499cabf4c56b26a5ffb695c7e067182ed8a1c8"
+    },
+    {
+      "file": "datav-county/320800.json",
+      "source": "datav-reference",
+      "bytes": 44909,
+      "sha256": "586767bb407260bc075530f6a077af5faa653e865b446e73d8cb24d5c2243115"
+    },
+    {
+      "file": "datav-county/320900.json",
+      "source": "datav-reference",
+      "bytes": 43557,
+      "sha256": "088725cb2df16ed12c36a6d340621675e95edee73a9ae5d999ba841edc1f9514"
+    },
+    {
+      "file": "datav-county/321000.json",
+      "source": "datav-reference",
+      "bytes": 35118,
+      "sha256": "9c53022297baf0ff41560aede394b0d37e738ea81c696b40a73574567d431c67"
+    },
+    {
+      "file": "datav-county/321100.json",
+      "source": "datav-reference",
+      "bytes": 63788,
+      "sha256": "49584acec7e40ed576f05e4df32613ce34c6f929ba112cba997a4b0ff703db6d"
+    },
+    {
+      "file": "datav-county/321200.json",
+      "source": "datav-reference",
+      "bytes": 39297,
+      "sha256": "4977e0b19712d91c4d461700c99c920ad7d18345b99fea049cfa31d666c45a3b"
+    },
+    {
+      "file": "datav-county/321300.json",
+      "source": "datav-reference",
+      "bytes": 37402,
+      "sha256": "e12baf5500b9dcd3716b6cb1b97c65d396c9c3227bfcf0f393cae92362c8b639"
+    },
+    {
+      "file": "datav-county/330100.json",
+      "source": "datav-reference",
+      "bytes": 108019,
+      "sha256": "1bfa48db925fb3e91450e860331151e85b49e3113822b5cabc60a799bb04c903"
+    },
+    {
+      "file": "datav-county/330200.json",
+      "source": "datav-reference",
+      "bytes": 85005,
+      "sha256": "c6358c107be40715aac44a681258d49c8dad9698c9504c7c970a6b96e1cf2169"
+    },
+    {
+      "file": "datav-county/330300.json",
+      "source": "datav-reference",
+      "bytes": 104921,
+      "sha256": "665c78ff06cfeed19f8caca879388d66746e0d4d5631eebeb9aa8a7e3b15a6e3"
+    },
+    {
+      "file": "datav-county/330400.json",
+      "source": "datav-reference",
+      "bytes": 70142,
+      "sha256": "013ae0513f66db8132b6e38dfbfac9427541ca5effe3a11b7f7e491a80695587"
+    },
+    {
+      "file": "datav-county/330500.json",
+      "source": "datav-reference",
+      "bytes": 65604,
+      "sha256": "e9e47004725a3674b967f7d97703b6e1caff3a7c94071d20e2dc0f5f84e965dc"
+    },
+    {
+      "file": "datav-county/330600.json",
+      "source": "datav-reference",
+      "bytes": 61433,
+      "sha256": "dfe21c45375180ce10d88e22621ff089f1eb0d604cc89f624ead12ceeaa462ee"
+    },
+    {
+      "file": "datav-county/330700.json",
+      "source": "datav-reference",
+      "bytes": 80418,
+      "sha256": "8ec1c3c1b5425644e82c9b41e65bff72fccd7929eb0e850b483e6150ba30cb3e"
+    },
+    {
+      "file": "datav-county/330800.json",
+      "source": "datav-reference",
+      "bytes": 65301,
+      "sha256": "2feb7747d799f7097f51017a6e69f40b67a0fbf2cbcb2c0c5a4c257fa3e9c246"
+    },
+    {
+      "file": "datav-county/330900.json",
+      "source": "datav-reference",
+      "bytes": 84710,
+      "sha256": "b63b02ea6af4ef49606be19ce18750be6c6cbaf53e172648c839c74098b3545a"
+    },
+    {
+      "file": "datav-county/331000.json",
+      "source": "datav-reference",
+      "bytes": 90561,
+      "sha256": "546ebf6f0dc8575fffb00e8c47826d0d75c78feba5634fcd34f552bf6bd72d06"
+    },
+    {
+      "file": "datav-county/331100.json",
+      "source": "datav-reference",
+      "bytes": 90572,
+      "sha256": "63d5278bf9fd1fd2701b4191ff884b02aa59bc81c61b64b2c8e6faa31fa3bf89"
+    },
+    {
+      "file": "datav-county/340100.json",
+      "source": "datav-reference",
+      "bytes": 65729,
+      "sha256": "fde3f8762510ada0ee00366d9bb162543db1c1f8951aa44c01e27c97e4117b72"
+    },
+    {
+      "file": "datav-county/340200.json",
+      "source": "datav-reference",
+      "bytes": 45358,
+      "sha256": "e9b76a3e6ba85b07d2ff0d04a8475a35e567bdafc2e7d632de86853416a537dc"
+    },
+    {
+      "file": "datav-county/340300.json",
+      "source": "datav-reference",
+      "bytes": 51106,
+      "sha256": "48c150191e626069afb6c58a1a360ebf63ef2ecfca877442784be1530f7bde27"
+    },
+    {
+      "file": "datav-county/340400.json",
+      "source": "datav-reference",
+      "bytes": 33529,
+      "sha256": "77717987f7578b96e0df52f649fed5d18ac5879e367a8ce3cb7d625736b8bccf"
+    },
+    {
+      "file": "datav-county/340500.json",
+      "source": "datav-reference",
+      "bytes": 48517,
+      "sha256": "3bdff6561c3b52aa1b2d37321deeee01993b17f83a099d221892a99220c42b5f"
+    },
+    {
+      "file": "datav-county/340600.json",
+      "source": "datav-reference",
+      "bytes": 23955,
+      "sha256": "1096c580a27ac973119f8c59ad64ad3f9e2a766349e50588f52c1979814c751f"
+    },
+    {
+      "file": "datav-county/340700.json",
+      "source": "datav-reference",
+      "bytes": 42099,
+      "sha256": "47864627e4a4fa9970f5ac21a2f34b89cb7355586089d2e89927972c8639d839"
+    },
+    {
+      "file": "datav-county/340800.json",
+      "source": "datav-reference",
+      "bytes": 63445,
+      "sha256": "14ce449f3b757d6824cbadd08ca2628179c29faf47cd4fa1b02a92f08c1c8368"
+    },
+    {
+      "file": "datav-county/341000.json",
+      "source": "datav-reference",
+      "bytes": 62058,
+      "sha256": "675efd65e70d2709f1922f9b90bf847258a0e9fa8d272f83ed5b5f85fe0b7efc"
+    },
+    {
+      "file": "datav-county/341100.json",
+      "source": "datav-reference",
+      "bytes": 72555,
+      "sha256": "863377ccda2a0e880b3ba0921bc6ddd46f2b1bd5b4b9fc016e4f17a094dd2d13"
+    },
+    {
+      "file": "datav-county/341200.json",
+      "source": "datav-reference",
+      "bytes": 70955,
+      "sha256": "7ede922f279fe8ff95a955b03beb31338135d3f0eada2e8949fd000c07ad966f"
+    },
+    {
+      "file": "datav-county/341300.json",
+      "source": "datav-reference",
+      "bytes": 45088,
+      "sha256": "f2f531a2cbc03f703a73bf36db182013cc4f0ab7daaac69a16eede1b7841eaec"
+    },
+    {
+      "file": "datav-county/341500.json",
+      "source": "datav-reference",
+      "bytes": 73677,
+      "sha256": "a483a0f3103600986b4d2c2e066c00c6a1e5f46b81387d007cb3a97f53840259"
+    },
+    {
+      "file": "datav-county/341600.json",
+      "source": "datav-reference",
+      "bytes": 38420,
+      "sha256": "ec9a8ef1277dc6ed0d915e797730b677e14526810ca9105aeea2dd2c17917466"
+    },
+    {
+      "file": "datav-county/341700.json",
+      "source": "datav-reference",
+      "bytes": 40667,
+      "sha256": "4020c3d6d3f107fef00a9f955caac1388ba00fdcd13ca6eb1970c7685e7016a6"
+    },
+    {
+      "file": "datav-county/341800.json",
+      "source": "datav-reference",
+      "bytes": 62344,
+      "sha256": "3e8452d1990cadbf72863a416b1a66d95e51325c05bf697f198bfdc78c309ca4"
+    },
+    {
+      "file": "datav-county/350100.json",
+      "source": "datav-reference",
+      "bytes": 120428,
+      "sha256": "35da7612b7436c54ffce8745bcbb9850b980f23041698680985a78dbb6d2b7a1"
+    },
+    {
+      "file": "datav-county/350200.json",
+      "source": "datav-reference",
+      "bytes": 27769,
+      "sha256": "18ffd9136117c80f3ecb7d45aa199298ba02199ee2c9fb353bfc2f07ec7bac32"
+    },
+    {
+      "file": "datav-county/350300.json",
+      "source": "datav-reference",
+      "bytes": 69494,
+      "sha256": "d9aae6ffd736add9b9f0df6cde5e5cd481bfe4c59d6e4a6c50a438c26b8ee9d1"
+    },
+    {
+      "file": "datav-county/350400.json",
+      "source": "datav-reference",
+      "bytes": 130419,
+      "sha256": "8eecca2e42d4718ad09b0e102071ff95cff8a40e4dba92da4c27493dc3a41929"
+    },
+    {
+      "file": "datav-county/350500.json",
+      "source": "datav-reference",
+      "bytes": 91227,
+      "sha256": "60671d99f346c67541042d410a5d645b115d3bb78c1102b110d5fe87d37c71ba"
+    },
+    {
+      "file": "datav-county/350600.json",
+      "source": "datav-reference",
+      "bytes": 75677,
+      "sha256": "429c229dd68838413e6c58e3a03c3c42858a1b241f4c0906a12cc51b980523fa"
+    },
+    {
+      "file": "datav-county/350700.json",
+      "source": "datav-reference",
+      "bytes": 85908,
+      "sha256": "9595bcd0e4007388c668e0a7351e0d0ecdbac0540eb7d79cb97fa78b65ebc2ab"
+    },
+    {
+      "file": "datav-county/350800.json",
+      "source": "datav-reference",
+      "bytes": 81103,
+      "sha256": "65adce7f2718a9771b5001a35b615fa17354f53d26eba3f314d477e051ca7ad9"
+    },
+    {
+      "file": "datav-county/350900.json",
+      "source": "datav-reference",
+      "bytes": 98790,
+      "sha256": "7bee392496cd4b6282020aa9a518981e1050a2213e1063348bd2fa8b2b677212"
+    },
+    {
+      "file": "datav-county/360100.json",
+      "source": "datav-reference",
+      "bytes": 60919,
+      "sha256": "f4120c84b01dbafab71405a5559c8dd617813c52e0a51ef654ce789855d0c75a"
+    },
+    {
+      "file": "datav-county/360200.json",
+      "source": "datav-reference",
+      "bytes": 34441,
+      "sha256": "01e7db1012cbc851b8675f1a3453d7ca1333cb04d20f80c89c522185022e894b"
+    },
+    {
+      "file": "datav-county/360300.json",
+      "source": "datav-reference",
+      "bytes": 28220,
+      "sha256": "440851b6fe49c377942d822320949d9ceb7a8046bd9228429f47249521a48d14"
+    },
+    {
+      "file": "datav-county/360400.json",
+      "source": "datav-reference",
+      "bytes": 113412,
+      "sha256": "a1f4bdd4f3933b455e752dc530a631720feaee92f189847dbd1e78ccb303b812"
+    },
+    {
+      "file": "datav-county/360500.json",
+      "source": "datav-reference",
+      "bytes": 31329,
+      "sha256": "d9a0faf73d9a3b050f1ec26c0cdc62aca24c7b50001e5ef4fa1d12549de19ea7"
+    },
+    {
+      "file": "datav-county/360600.json",
+      "source": "datav-reference",
+      "bytes": 34952,
+      "sha256": "be968e936b03d80635a32489446dd03c8f69243666070d626143900ae9782eb1"
+    },
+    {
+      "file": "datav-county/360700.json",
+      "source": "datav-reference",
+      "bytes": 149178,
+      "sha256": "3b2064fef69db9392c263122980961d04cf45a715f1a8d6ddecfb1591aab0b4e"
+    },
+    {
+      "file": "datav-county/360800.json",
+      "source": "datav-reference",
+      "bytes": 93216,
+      "sha256": "7a22500fdc36ff4054fc88838b5f22ffc4b12728b4fd4b440164a14bc9fe3fb9"
+    },
+    {
+      "file": "datav-county/360900.json",
+      "source": "datav-reference",
+      "bytes": 116233,
+      "sha256": "722d942d8f07d3aa1f646699998c8b5b85d9ee76e05d33398f138763d6f23b5e"
+    },
+    {
+      "file": "datav-county/361000.json",
+      "source": "datav-reference",
+      "bytes": 57411,
+      "sha256": "f61505bcf4bef083f9c7040719717a1975b30564d8fbeb2bac1c38994a7eb2c8"
+    },
+    {
+      "file": "datav-county/361100.json",
+      "source": "datav-reference",
+      "bytes": 82881,
+      "sha256": "ddf4aeba72fc2544bc83d4819403ef760d7c9f232fd4d578f152c0c78efc6ace"
+    },
+    {
+      "file": "datav-county/370100.json",
+      "source": "datav-reference",
+      "bytes": 86290,
+      "sha256": "4c6c88c50fae09eca5c376a4c1aea313694a908f844e4817d7cf69b83c67fbc5"
+    },
+    {
+      "file": "datav-county/370200.json",
+      "source": "datav-reference",
+      "bytes": 59987,
+      "sha256": "006e71f5ec468279c9ff039e2bfe67a8c9eb804e8589425b1a49dee90d3585ff"
+    },
+    {
+      "file": "datav-county/370300.json",
+      "source": "datav-reference",
+      "bytes": 73674,
+      "sha256": "9f90a62f6c8502b2019a0a6a24b8a58ef8112052adbdc8d9d97589119333f4b8"
+    },
+    {
+      "file": "datav-county/370400.json",
+      "source": "datav-reference",
+      "bytes": 35283,
+      "sha256": "116c2c407e295846f97e7197e8a1db5cfb56d8cb5185cf7df873f97a86e62de1"
+    },
+    {
+      "file": "datav-county/370500.json",
+      "source": "datav-reference",
+      "bytes": 45873,
+      "sha256": "b8335f3214928f15b2191931c9e2bcba335a916479a053c210d2d5179c9ed8fa"
+    },
+    {
+      "file": "datav-county/370600.json",
+      "source": "datav-reference",
+      "bytes": 61256,
+      "sha256": "263bd82c991adac7bd75678db6a71e506f39f5dc6dfa3918ce5cf684f230eb3b"
+    },
+    {
+      "file": "datav-county/370700.json",
+      "source": "datav-reference",
+      "bytes": 80091,
+      "sha256": "8a5a569f41b0ffb564a30da40d5fd5491f24b27a1999cc8b28d904b3273acbd0"
+    },
+    {
+      "file": "datav-county/370800.json",
+      "source": "datav-reference",
+      "bytes": 79594,
+      "sha256": "475ed4e90eb1abcf24a57fb94e22aa5cffc0b6a84097091342e3068716f28752"
+    },
+    {
+      "file": "datav-county/370900.json",
+      "source": "datav-reference",
+      "bytes": 53869,
+      "sha256": "8359a3f0fb0c3fa5b3bbebdf1c24eac67f6a00b21e64f8a498f8ef63dd2834db"
+    },
+    {
+      "file": "datav-county/371000.json",
+      "source": "datav-reference",
+      "bytes": 47413,
+      "sha256": "3e28da9e44fa47f72f95cfae030d788ad4dc33742620e732c2cbde345ab5acf6"
+    },
+    {
+      "file": "datav-county/371100.json",
+      "source": "datav-reference",
+      "bytes": 40902,
+      "sha256": "aa17d2b40ebd5aeebad8c9c393114edd0023bb1a346375904a3ae049c7a39d76"
+    },
+    {
+      "file": "datav-county/371300.json",
+      "source": "datav-reference",
+      "bytes": 61847,
+      "sha256": "ebccc7e1d86a781d33ba2cb5a0de0589c6265a4d382f021a6e14c4e06b157c5d"
+    },
+    {
+      "file": "datav-county/371400.json",
+      "source": "datav-reference",
+      "bytes": 50249,
+      "sha256": "20683dff367694ff24f40ae9fa5134af321e9b8600789996e8ce500ae3e8751f"
+    },
+    {
+      "file": "datav-county/371500.json",
+      "source": "datav-reference",
+      "bytes": 64985,
+      "sha256": "7b06897be339ac6465f18ed624c6689e8bd6bc3a4867f9540df8138324ff10f6"
+    },
+    {
+      "file": "datav-county/371600.json",
+      "source": "datav-reference",
+      "bytes": 44569,
+      "sha256": "5ff51f4259a223972fe6edff2e877047af0b46768943b28e8e2a15347e6467de"
+    },
+    {
+      "file": "datav-county/371700.json",
+      "source": "datav-reference",
+      "bytes": 64832,
+      "sha256": "65a017f4eefc79fdf0e165986afc8cec5d490e09c092de4802fdd759027c8cb5"
+    },
+    {
+      "file": "datav-county/410100.json",
+      "source": "datav-reference",
+      "bytes": 105472,
+      "sha256": "2a3f630fb63d4bb465610919d31b3bd2f0bebf83f03a21707ab1caaa2e2ceb2f"
+    },
+    {
+      "file": "datav-county/410200.json",
+      "source": "datav-reference",
+      "bytes": 47709,
+      "sha256": "62f6793030f3682b85f0b8408a6434e9b3736a6a92cffe6caa234f109d504822"
+    },
+    {
+      "file": "datav-county/410300.json",
+      "source": "datav-reference",
+      "bytes": 84223,
+      "sha256": "8fd2a44d4f43595e543ca9d0ae6c187386080b6b2d733d38d8944cc3665bc635"
+    },
+    {
+      "file": "datav-county/410400.json",
+      "source": "datav-reference",
+      "bytes": 54854,
+      "sha256": "150bda432dfe422ddb6987d11c9daf929408ae4018d0db1dd1b1f495c45f17a3"
+    },
+    {
+      "file": "datav-county/410500.json",
+      "source": "datav-reference",
+      "bytes": 62825,
+      "sha256": "79b0df6f2a4c08e8637a7ceb63ae16b0dbf0acdafce0d9f38a6493e3209fcfda"
+    },
+    {
+      "file": "datav-county/410600.json",
+      "source": "datav-reference",
+      "bytes": 35065,
+      "sha256": "847b577fc3ff1a7f86056fa880bf3236e626574ba3a845e4c9135fbb0ca5969e"
+    },
+    {
+      "file": "datav-county/410700.json",
+      "source": "datav-reference",
+      "bytes": 61144,
+      "sha256": "2808bffb328a94c4c39055989b11f6318073135d9ee5fad4feb71d8708492f6b"
+    },
+    {
+      "file": "datav-county/410800.json",
+      "source": "datav-reference",
+      "bytes": 66699,
+      "sha256": "583277a6b83121e877b8cc79273ed388007702c9bd3e10a1e7e45efb59cc96b8"
+    },
+    {
+      "file": "datav-county/410900.json",
+      "source": "datav-reference",
+      "bytes": 33418,
+      "sha256": "462a148707ec12d275debfca8751d7547e74fe7210143f1ad263a64fce415b80"
+    },
+    {
+      "file": "datav-county/411000.json",
+      "source": "datav-reference",
+      "bytes": 61790,
+      "sha256": "61cf4f2f77614734046969aceb07012067e72eb4a8b66740afd14fc80cbba1ac"
+    },
+    {
+      "file": "datav-county/411100.json",
+      "source": "datav-reference",
+      "bytes": 44291,
+      "sha256": "73e5da53e5ab10413c63c03bccc760cc37c77bdc8c48c86c7bb0c6f0bb9158af"
+    },
+    {
+      "file": "datav-county/411200.json",
+      "source": "datav-reference",
+      "bytes": 50834,
+      "sha256": "8d2a883a54e0838bf044bd7c85ab1888ab7e6fe69e5c15efa30f497df04c85a5"
+    },
+    {
+      "file": "datav-county/411300.json",
+      "source": "datav-reference",
+      "bytes": 131107,
+      "sha256": "eebb624a11d6fca61a1fc47041be56d76ccdf08b4a34e0c75263fe723462f661"
+    },
+    {
+      "file": "datav-county/411400.json",
+      "source": "datav-reference",
+      "bytes": 74167,
+      "sha256": "8805e34231099ccf9c8a69247eb8014b2aae61030027894ca8a66b39e5ffcf39"
+    },
+    {
+      "file": "datav-county/411500.json",
+      "source": "datav-reference",
+      "bytes": 106924,
+      "sha256": "35f0a08ad2c2d908af1364348d5f45eb4c17bb73918d46c376001ec617efe8f5"
+    },
+    {
+      "file": "datav-county/411600.json",
+      "source": "datav-reference",
+      "bytes": 74379,
+      "sha256": "c266d9147f7e219e48c567e7e67612c6432f7eab3817492916847a64a5c1de31"
+    },
+    {
+      "file": "datav-county/411700.json",
+      "source": "datav-reference",
+      "bytes": 93069,
+      "sha256": "3c95701a0cb72e5feff6274ad55a7652b999772abe8d2f8601105991e3f2bd33"
+    },
+    {
+      "file": "datav-county/420100.json",
+      "source": "datav-reference",
+      "bytes": 80099,
+      "sha256": "f03865cc55cf8d4e3b6cb581fdb199ef0405bbad817c8a652e2b72414dcc5aeb"
+    },
+    {
+      "file": "datav-county/420200.json",
+      "source": "datav-reference",
+      "bytes": 46627,
+      "sha256": "3cfed569e337294b8999152bfc7012768f17ec51ef483bc43d33733cdfd79c4a"
+    },
+    {
+      "file": "datav-county/420300.json",
+      "source": "datav-reference",
+      "bytes": 71155,
+      "sha256": "d330d91790da5a6c0422ae34794118994d806836c2c9d1ab814e1400d6c01631"
+    },
+    {
+      "file": "datav-county/420500.json",
+      "source": "datav-reference",
+      "bytes": 123066,
+      "sha256": "9a93b662424ca54b59bc909896a6b2e8b379b3c43057f0eaead10840ed82b404"
+    },
+    {
+      "file": "datav-county/420600.json",
+      "source": "datav-reference",
+      "bytes": 103609,
+      "sha256": "a29ce069390a080a8e21f4e1744d8cd64d6d4df2eb0e9aa1f37621d62ea4e042"
+    },
+    {
+      "file": "datav-county/420700.json",
+      "source": "datav-reference",
+      "bytes": 20708,
+      "sha256": "73498e2f0e11b99dd4879d25d38dbe6f027edd4b8a5257e25d7b1bcc41b85363"
+    },
+    {
+      "file": "datav-county/420800.json",
+      "source": "datav-reference",
+      "bytes": 66801,
+      "sha256": "9d8f414f41b5c17e35a4398c9d1c56e1a554e8f05520fd5adb2b0cb2a3a67102"
+    },
+    {
+      "file": "datav-county/420900.json",
+      "source": "datav-reference",
+      "bytes": 61939,
+      "sha256": "1392461a476a47071a4241fc34773caeb08bd3d71bc397126083090e82ae7e56"
+    },
+    {
+      "file": "datav-county/421000.json",
+      "source": "datav-reference",
+      "bytes": 67091,
+      "sha256": "1a256dd43d7d38c9eb27d3f2ebcc9a134f460cafc6148b4a0a706cce00e87100"
+    },
+    {
+      "file": "datav-county/421100.json",
+      "source": "datav-reference",
+      "bytes": 50746,
+      "sha256": "48714a53487b81869474a30ef20ecd68bde7095472711c56ad63d6a190d4bdb7"
+    },
+    {
+      "file": "datav-county/421200.json",
+      "source": "datav-reference",
+      "bytes": 52165,
+      "sha256": "0b62e51956a5fa08946e754bb20a05a8b51acf1c59ff6a2cc737c4b010a4d560"
+    },
+    {
+      "file": "datav-county/421300.json",
+      "source": "datav-reference",
+      "bytes": 35101,
+      "sha256": "a79f1ea0535ce9e69f19757b710245a2d8e959f3d652e0acb3e7d75488d198cd"
+    },
+    {
+      "file": "datav-county/422800.json",
+      "source": "datav-reference",
+      "bytes": 65315,
+      "sha256": "e9591ca33847852f7e69809be7ba9d6da020dbc9432098f6a911c030183a1eda"
+    },
+    {
+      "file": "datav-county/430100.json",
+      "source": "datav-reference",
+      "bytes": 126818,
+      "sha256": "f47f8934db64c5d1c8c8a9eaa8635ba07bd1d4dce67a7beda7306d653954b38c"
+    },
+    {
+      "file": "datav-county/430200.json",
+      "source": "datav-reference",
+      "bytes": 37127,
+      "sha256": "c5c986ea9e3c9957888201de6afeb2aafac850ca1302860d09cad48fd7fba900"
+    },
+    {
+      "file": "datav-county/430300.json",
+      "source": "datav-reference",
+      "bytes": 60941,
+      "sha256": "6807c3348e70ace86004b27abb419004ad35e7ac88a3720e0098e397c61896d3"
+    },
+    {
+      "file": "datav-county/430400.json",
+      "source": "datav-reference",
+      "bytes": 107015,
+      "sha256": "344ce6d9c1cb8cfdbeebeb1b39e3b5168e4ac657ed7ff8c7e6147bdb7e83be8d"
+    },
+    {
+      "file": "datav-county/430500.json",
+      "source": "datav-reference",
+      "bytes": 121187,
+      "sha256": "692e9f127fd15e066672ec464868b073d60b1ad9cd0927350ad637e851e553e0"
+    },
+    {
+      "file": "datav-county/430600.json",
+      "source": "datav-reference",
+      "bytes": 86165,
+      "sha256": "c718f00f47f5c46bbe4455148d9b993e88a56ac635192615ae450878e4c2094b"
+    },
+    {
+      "file": "datav-county/430700.json",
+      "source": "datav-reference",
+      "bytes": 68040,
+      "sha256": "6a2b12ede8a1070b9dd43e3ce6dd061c0b045f9d7c053fe013f07fd7db47d578"
+    },
+    {
+      "file": "datav-county/430800.json",
+      "source": "datav-reference",
+      "bytes": 35451,
+      "sha256": "190c56d49eaa8bb3ac473f0e69c3d3916f30a09b72bf56fa72964382f8e9e4c2"
+    },
+    {
+      "file": "datav-county/430900.json",
+      "source": "datav-reference",
+      "bytes": 63359,
+      "sha256": "6104e83fddffeae3f01c49214d7268763bdf0765e45cc97da42b88f7a9abb946"
+    },
+    {
+      "file": "datav-county/431000.json",
+      "source": "datav-reference",
+      "bytes": 74481,
+      "sha256": "ea3759114a01e9192ec7609f370b4d898258e580e3ace8652cedfadced600026"
+    },
+    {
+      "file": "datav-county/431100.json",
+      "source": "datav-reference",
+      "bytes": 76975,
+      "sha256": "97a274b79a5e5f8c15b4cadb3856edc3109879b4611acf3da6f8e33ffc91fb66"
+    },
+    {
+      "file": "datav-county/431200.json",
+      "source": "datav-reference",
+      "bytes": 91610,
+      "sha256": "8988c0e3b10693b63562145b9180b94dfef297d1efec12b251a32cb03650c669"
+    },
+    {
+      "file": "datav-county/431300.json",
+      "source": "datav-reference",
+      "bytes": 56669,
+      "sha256": "b8272a4ae361e2b85f4cd4fe295e6c6b4b83c48230fb637c680dcc63d538cd67"
+    },
+    {
+      "file": "datav-county/433100.json",
+      "source": "datav-reference",
+      "bytes": 49493,
+      "sha256": "819ce507557c989df8586b53932996f285ff82afb08bc6be3bbac26594802a87"
+    },
+    {
+      "file": "datav-county/440100.json",
+      "source": "datav-reference",
+      "bytes": 63494,
+      "sha256": "c2793000c61b805e1435f5c7282317531ce8a06ac02d9e9a7bb5f1f891522b97"
+    },
+    {
+      "file": "datav-county/440200.json",
+      "source": "datav-reference",
+      "bytes": 113689,
+      "sha256": "de6d4e9aad9e7bfa516d13055cef4aa454f43ca08908dc551863585326e87cd8"
+    },
+    {
+      "file": "datav-county/440300.json",
+      "source": "datav-reference",
+      "bytes": 69077,
+      "sha256": "e346a6cb0d5c482bf52fd0b845d0cda8c03a6ab666ce310afd3292a4d1899fa8"
+    },
+    {
+      "file": "datav-county/440400.json",
+      "source": "datav-reference",
+      "bytes": 46523,
+      "sha256": "80f0d1d5141d197b3a96b699876547246491fe8e89d36fd8bb3c93adef3a9193"
+    },
+    {
+      "file": "datav-county/440500.json",
+      "source": "datav-reference",
+      "bytes": 41757,
+      "sha256": "68dd5d4ea5abc5d82edf6af530b0a68b32a99ef32a591395fa990896ed063a39"
+    },
+    {
+      "file": "datav-county/440600.json",
+      "source": "datav-reference",
+      "bytes": 45161,
+      "sha256": "d21e3005fef23b6f37d17ca0a1dbce8bd6c5d9af23241ddb1e4413b2396e1571"
+    },
+    {
+      "file": "datav-county/440700.json",
+      "source": "datav-reference",
+      "bytes": 94556,
+      "sha256": "f51cc628e45a2d57d0c80bd6a3ae225044bde4a313c466c3d9366660ca566d5c"
+    },
+    {
+      "file": "datav-county/440800.json",
+      "source": "datav-reference",
+      "bytes": 106225,
+      "sha256": "23615a7441811b701cb003d2bfcf443c630870990a36d2e9313d66b27d41ec30"
+    },
+    {
+      "file": "datav-county/440900.json",
+      "source": "datav-reference",
+      "bytes": 80911,
+      "sha256": "1de54f01930e7d9f8c5a1ceb27d414cf471c218d90e9a053fa84bdcd92314d62"
+    },
+    {
+      "file": "datav-county/441200.json",
+      "source": "datav-reference",
+      "bytes": 94912,
+      "sha256": "f75a750fd90a814f3a21bc1223f8ae6ff9f25c4af85ff559398527ca8dc5b9d1"
+    },
+    {
+      "file": "datav-county/441300.json",
+      "source": "datav-reference",
+      "bytes": 81451,
+      "sha256": "705304972431a837f31195ba7651f9905a36ef24a58329c9f5c22ede68d43319"
+    },
+    {
+      "file": "datav-county/441400.json",
+      "source": "datav-reference",
+      "bytes": 100575,
+      "sha256": "c29bd43f4aa4eb5918ba6eba2a356156083af2369238c495e0248ce25beec372"
+    },
+    {
+      "file": "datav-county/441500.json",
+      "source": "datav-reference",
+      "bytes": 24017,
+      "sha256": "637156fcf038e6392e311a9ac8ae3967c9cd731282d41b4e202305a48ebd5afe"
+    },
+    {
+      "file": "datav-county/441600.json",
+      "source": "datav-reference",
+      "bytes": 87084,
+      "sha256": "09553b543816546c5dcb78bec085ca4782d980c8fe16be714f34a10bd57c2ad0"
+    },
+    {
+      "file": "datav-county/441700.json",
+      "source": "datav-reference",
+      "bytes": 48604,
+      "sha256": "80cc6048c71ba2f1c309aaafe625f0cdef3afb7d7ab38a2fd55a032da4d4f7f7"
+    },
+    {
+      "file": "datav-county/441800.json",
+      "source": "datav-reference",
+      "bytes": 94091,
+      "sha256": "ac9dcdf20f8b2957b7616c9a69bc592cd862db72ce688262009d81e3098b38b0"
+    },
+    {
+      "file": "datav-county/445100.json",
+      "source": "datav-reference",
+      "bytes": 40712,
+      "sha256": "07b8581142ec0b83a63107224448c0b0d53e5c7ee00286860925f5902a414b1e"
+    },
+    {
+      "file": "datav-county/445200.json",
+      "source": "datav-reference",
+      "bytes": 64779,
+      "sha256": "894624dc613c61cb2b8f1dcf729bd2f62649cd9dd988b62278506a35dfeb5e9b"
+    },
+    {
+      "file": "datav-county/445300.json",
+      "source": "datav-reference",
+      "bytes": 75026,
+      "sha256": "a4fb0a141da2fadadfde02d243941b6de854661f477d82b3c71936cee682955d"
+    },
+    {
+      "file": "datav-county/450100.json",
+      "source": "datav-reference",
+      "bytes": 94398,
+      "sha256": "b414b9d77dec0379cb8b6aae9ae4bac43b1c15f680990c65035273a4b9291b61"
+    },
+    {
+      "file": "datav-county/450200.json",
+      "source": "datav-reference",
+      "bytes": 65915,
+      "sha256": "980d57680a0e2f1985b78840efdd1ad5cfe0f4dadc86c4c19b17defd0218be56"
+    },
+    {
+      "file": "datav-county/450300.json",
+      "source": "datav-reference",
+      "bytes": 84490,
+      "sha256": "576809eb06789811b2cdcf84a86074bc3433d25ca99e381af62cb6d110c9b542"
+    },
+    {
+      "file": "datav-county/450400.json",
+      "source": "datav-reference",
+      "bytes": 45765,
+      "sha256": "71feff288dd9c412701f2b94ff7b6c3c6eecc33627752f88c7f31b017d943d20"
+    },
+    {
+      "file": "datav-county/450500.json",
+      "source": "datav-reference",
+      "bytes": 22774,
+      "sha256": "52a296b0a88c9c1fa39c8c110f48b76b25a6b1a0b0b8ce8b9bd0f455519f259d"
+    },
+    {
+      "file": "datav-county/450600.json",
+      "source": "datav-reference",
+      "bytes": 43174,
+      "sha256": "3bd132caad8eba31418dc75b06d475c69603615dcb64aa545fe3107b3347c4fe"
+    },
+    {
+      "file": "datav-county/450700.json",
+      "source": "datav-reference",
+      "bytes": 61930,
+      "sha256": "8fe555046205a26ea84c4b45d4f13b564b4f235b1001a90d6e799d7edf1a8b87"
+    },
+    {
+      "file": "datav-county/450800.json",
+      "source": "datav-reference",
+      "bytes": 60942,
+      "sha256": "e4169aabd2b7df3b2ee5df862d932e4188a890e60c760ebe197c74c95852bc28"
+    },
+    {
+      "file": "datav-county/450900.json",
+      "source": "datav-reference",
+      "bytes": 80099,
+      "sha256": "86b0aca2307f2678ba0fefa49a0cb9454b9d4495bc0f6414ccbf406538722197"
+    },
+    {
+      "file": "datav-county/451000.json",
+      "source": "datav-reference",
+      "bytes": 82972,
+      "sha256": "9923c8d586f3021b0a271ad892fe6be9961d41e05910570fb139f8c7404e6a62"
+    },
+    {
+      "file": "datav-county/451100.json",
+      "source": "datav-reference",
+      "bytes": 61736,
+      "sha256": "2e8c488b58ed61c17f225fea46ed053ab70cbc09c6d4b1549d1fb3b0596cc52a"
+    },
+    {
+      "file": "datav-county/451200.json",
+      "source": "datav-reference",
+      "bytes": 91016,
+      "sha256": "426f5621f0c5c529f375a602fd6cf025c3ae62171cedfaa809d134b64118efc5"
+    },
+    {
+      "file": "datav-county/451300.json",
+      "source": "datav-reference",
+      "bytes": 77808,
+      "sha256": "ee6d75253496c981720ea2e863e55adbcc5e9400f736665055679ae34189e949"
+    },
+    {
+      "file": "datav-county/451400.json",
+      "source": "datav-reference",
+      "bytes": 83623,
+      "sha256": "5937303202b368d15d98e8f8e77dfee7ce829d74887c5fd302a74b385c9217d5"
+    },
+    {
+      "file": "datav-county/460100.json",
+      "source": "datav-reference",
+      "bytes": 34714,
+      "sha256": "b6acd61c6633882dc0dcb31786e3ea96e59d5e9f94cd8da81f8ae7b5da3317e6"
+    },
+    {
+      "file": "datav-county/460200.json",
+      "source": "datav-reference",
+      "bytes": 31583,
+      "sha256": "43582b50fa3943c9e3c1a9fc5ee99020db96c70c117d1741e6ec69c72b6e566d"
+    },
+    {
+      "file": "datav-county/460300.json",
+      "source": "datav-reference",
+      "bytes": 14496,
+      "sha256": "65c171226c7198498ea4ede4eb39825f0cb74e3af05cb83869bc82d66a6a6e22"
+    },
+    {
+      "file": "datav-county/510100.json",
+      "source": "datav-reference",
+      "bytes": 149259,
+      "sha256": "e5a5f52b38c8b073805da73bac7adad362ecc66d9f64a790aef20d6ec00cd9e1"
+    },
+    {
+      "file": "datav-county/510300.json",
+      "source": "datav-reference",
+      "bytes": 135345,
+      "sha256": "78cba41f9e8ca8924ba031390f67d7a28331bdb7a1518294710a6e336deeae04"
+    },
+    {
+      "file": "datav-county/510400.json",
+      "source": "datav-reference",
+      "bytes": 45056,
+      "sha256": "5aa6eeddf72dc41ea2832a1fa22f3ade9bfdd20ffa5bd61629e2b737e26a8980"
+    },
+    {
+      "file": "datav-county/510500.json",
+      "source": "datav-reference",
+      "bytes": 85368,
+      "sha256": "b9e723b10b8ae6f935773d37f614cc77746c842bd63db02052309ba42f5baf69"
+    },
+    {
+      "file": "datav-county/510600.json",
+      "source": "datav-reference",
+      "bytes": 57902,
+      "sha256": "80158cf83e656ec07e9d13931956cb98feeaf9488ebc3cba00ea7c30d55fc716"
+    },
+    {
+      "file": "datav-county/510700.json",
+      "source": "datav-reference",
+      "bytes": 73972,
+      "sha256": "76268cf19162eac2cf6ee85ac6c9da9f3a36d95d572e7fdbf9c7359aedda40fd"
+    },
+    {
+      "file": "datav-county/510800.json",
+      "source": "datav-reference",
+      "bytes": 109131,
+      "sha256": "fb662ae19d90e7eb6e910050d8e934df57450d4c8b0769e3ad2adb4162c7022e"
+    },
+    {
+      "file": "datav-county/510900.json",
+      "source": "datav-reference",
+      "bytes": 56607,
+      "sha256": "cf255d319d8c10f6f9bda28872cb98e29828e68bcf48766f4a626b8c91ccd7e7"
+    },
+    {
+      "file": "datav-county/511000.json",
+      "source": "datav-reference",
+      "bytes": 57101,
+      "sha256": "e74cfe2915c9660de6500210c6072f594c355818e076ef6858851f30dbd8cab8"
+    },
+    {
+      "file": "datav-county/511100.json",
+      "source": "datav-reference",
+      "bytes": 94818,
+      "sha256": "49a23c954e26301915726d50a06b21d6353309bb51f6d6330efb4631001a8158"
+    },
+    {
+      "file": "datav-county/511300.json",
+      "source": "datav-reference",
+      "bytes": 122731,
+      "sha256": "856bd12d34c7dd4394999a125af3a378d2dd41d8c3354589375af657c5d452e1"
+    },
+    {
+      "file": "datav-county/511400.json",
+      "source": "datav-reference",
+      "bytes": 54336,
+      "sha256": "80555687b4465206ebc6a539587f8e88ec9e3431b961419fc63088345085df36"
+    },
+    {
+      "file": "datav-county/511500.json",
+      "source": "datav-reference",
+      "bytes": 118596,
+      "sha256": "9b0f502e38872fe7fbf4df5e77630f5064dc38bf58597540b28dd7231e6d18fe"
+    },
+    {
+      "file": "datav-county/511600.json",
+      "source": "datav-reference",
+      "bytes": 95712,
+      "sha256": "df064742927661e6c329b7a865f6933cbb91751b26b3ffe75f0c2f3de01d704e"
+    },
+    {
+      "file": "datav-county/511700.json",
+      "source": "datav-reference",
+      "bytes": 61397,
+      "sha256": "90a7ee8e5eda19a72ec269453e224fcd0c2df5153c9100475b1c00af6ed8181a"
+    },
+    {
+      "file": "datav-county/511800.json",
+      "source": "datav-reference",
+      "bytes": 37019,
+      "sha256": "f7bb06f107b3948c3e1c40404da9b7fcdfdcffe35c3c1102c3db05a468e414ae"
+    },
+    {
+      "file": "datav-county/511900.json",
+      "source": "datav-reference",
+      "bytes": 83859,
+      "sha256": "1d8a22427010daff8a137967ce4109f0ce5d242981b44df8b9a89e9367a73101"
+    },
+    {
+      "file": "datav-county/512000.json",
+      "source": "datav-reference",
+      "bytes": 45307,
+      "sha256": "500c9c44476ff7f7838ddd98b4ede7acb1f9e754b4bf97eb3c1f9745e8d6de49"
+    },
+    {
+      "file": "datav-county/513200.json",
+      "source": "datav-reference",
+      "bytes": 82793,
+      "sha256": "a98c50c6af840d4029279c86c224fb7bb19809557506bed12de673a09d176b63"
+    },
+    {
+      "file": "datav-county/513300.json",
+      "source": "datav-reference",
+      "bytes": 122595,
+      "sha256": "c9473a4726ab6253976c83f8ba6aaca665276c44fcd9d5f68f976f9a8613fc1a"
+    },
+    {
+      "file": "datav-county/513400.json",
+      "source": "datav-reference",
+      "bytes": 112230,
+      "sha256": "4588ed5e240618a7bbd69ced63d45506b6e07e3707266ea37b546702bf3e3c3e"
+    },
+    {
+      "file": "datav-county/520100.json",
+      "source": "datav-reference",
+      "bytes": 65851,
+      "sha256": "5c4a19cb6cb5d44d344451c33fb2126bc9cf325839a04d7c8a0131bfc659a045"
+    },
+    {
+      "file": "datav-county/520200.json",
+      "source": "datav-reference",
+      "bytes": 38354,
+      "sha256": "586fe76b587b96492b0220b736f62e28a02040a55428f5e6bb645a1fc5f5c54f"
+    },
+    {
+      "file": "datav-county/520300.json",
+      "source": "datav-reference",
+      "bytes": 104597,
+      "sha256": "4dd0f0b3125173df4602cc4f75bcbfca7bb5df53a475651f6e7319c0019bf841"
+    },
+    {
+      "file": "datav-county/520400.json",
+      "source": "datav-reference",
+      "bytes": 48499,
+      "sha256": "f89a0b89a65e6a39a4a19ef5bf478ae9183ac22345cd64a756aa2c6e5421e8d2"
+    },
+    {
+      "file": "datav-county/520500.json",
+      "source": "datav-reference",
+      "bytes": 84335,
+      "sha256": "7ecd2741c5210eeb44f7f6f984833826518dd5e2a3e62cbb58828dc1d52c2ea2"
+    },
+    {
+      "file": "datav-county/520600.json",
+      "source": "datav-reference",
+      "bytes": 65139,
+      "sha256": "0464bcdd5fb65c60cb6a274ce58b3e746b8a3ff6fe8a9e72646c98201773af22"
+    },
+    {
+      "file": "datav-county/522300.json",
+      "source": "datav-reference",
+      "bytes": 61499,
+      "sha256": "ab757d89d4063f397d3224e399edf26e8074c6c93b6ddc9198e0d12d4fa0f1cb"
+    },
+    {
+      "file": "datav-county/522600.json",
+      "source": "datav-reference",
+      "bytes": 105987,
+      "sha256": "e463875598a7d6867b3d3f050721c0a50bb1e6b6fa40756971895a9110cfc070"
+    },
+    {
+      "file": "datav-county/522700.json",
+      "source": "datav-reference",
+      "bytes": 75265,
+      "sha256": "9e3f6a6e2a01fd0a74399b9079b1777d1be5995d32c65dd4be4c3cb173c69775"
+    },
+    {
+      "file": "datav-county/530100.json",
+      "source": "datav-reference",
+      "bytes": 84589,
+      "sha256": "690b3c71ce619225e2672ba388d4c1d618235d14bcb96cf3705b830a544977a8"
+    },
+    {
+      "file": "datav-county/530300.json",
+      "source": "datav-reference",
+      "bytes": 81988,
+      "sha256": "bd37926aa632521f63b733fdf572e5988633444b7fc493cf4dd27dfc7bbfe470"
+    },
+    {
+      "file": "datav-county/530400.json",
+      "source": "datav-reference",
+      "bytes": 96045,
+      "sha256": "63dd61afbc25244b395f43b8295aa12f6917c828fb579cbd2dc698092452fd2f"
+    },
+    {
+      "file": "datav-county/530500.json",
+      "source": "datav-reference",
+      "bytes": 60892,
+      "sha256": "82e5b9ff3c8f252338706813e6d3eeaee6c59ccea2328028b0d4b46d7238ba72"
+    },
+    {
+      "file": "datav-county/530600.json",
+      "source": "datav-reference",
+      "bytes": 80095,
+      "sha256": "b25e33cec38572f76eb08858ff54218b51442a9323032c705489d866f079ffca"
+    },
+    {
+      "file": "datav-county/530700.json",
+      "source": "datav-reference",
+      "bytes": 55132,
+      "sha256": "ab090e9493e6bcdeaef9638be2d9a7e25e85d89871045fc2e6343c7e6c602de6"
+    },
+    {
+      "file": "datav-county/530800.json",
+      "source": "datav-reference",
+      "bytes": 80978,
+      "sha256": "655eefdde2ad351d0aefe2cfd6772a827bfe2291286a983f4cdb695c6b482bd7"
+    },
+    {
+      "file": "datav-county/530900.json",
+      "source": "datav-reference",
+      "bytes": 50937,
+      "sha256": "8459d48b2d1f2825556148967a32e40e976f408193657fa57ceee11ddb410a84"
+    },
+    {
+      "file": "datav-county/532300.json",
+      "source": "datav-reference",
+      "bytes": 94123,
+      "sha256": "b783af17abc8b31c89bcd76d12a14884960e2bab5ee6b731841723bea7cb7055"
+    },
+    {
+      "file": "datav-county/532500.json",
+      "source": "datav-reference",
+      "bytes": 98065,
+      "sha256": "60a3e178a6255083da1d4d9670809f1a393642bab77ccca94fa12d49ed06ab0c"
+    },
+    {
+      "file": "datav-county/532600.json",
+      "source": "datav-reference",
+      "bytes": 62985,
+      "sha256": "a97284c52d10086759d32429fa07b2b6010deccf817e9ecb8e22a2a5d50b643d"
+    },
+    {
+      "file": "datav-county/532800.json",
+      "source": "datav-reference",
+      "bytes": 52085,
+      "sha256": "5f5b511c3dc9c56aa3d1095b473a6f5fffeaae9574187aa0a1c50492dc2a6efe"
+    },
+    {
+      "file": "datav-county/532900.json",
+      "source": "datav-reference",
+      "bytes": 90039,
+      "sha256": "a8302dd2eaed8ec54f33b86231627573be67bf5bee638afd59ad44261178eb53"
+    },
+    {
+      "file": "datav-county/533100.json",
+      "source": "datav-reference",
+      "bytes": 51649,
+      "sha256": "bfac3841ac81b795b931cd698d644e3fae518983fabdcad629cc0f0936866ea3"
+    },
+    {
+      "file": "datav-county/533300.json",
+      "source": "datav-reference",
+      "bytes": 33032,
+      "sha256": "ee5fc615a098e5640a054e9ca276f566a2d918fe430c6c64316a90d314079877"
+    },
+    {
+      "file": "datav-county/533400.json",
+      "source": "datav-reference",
+      "bytes": 38531,
+      "sha256": "0b943284911d888419b09e70ac82a1eee5a950e8d3933925e1bd397cb9c228f4"
+    },
+    {
+      "file": "datav-county/540100.json",
+      "source": "datav-reference",
+      "bytes": 48270,
+      "sha256": "9a3f80aba79831fb03c4de72badcf33a521042cefae26105fc923f256fe3f2d3"
+    },
+    {
+      "file": "datav-county/540200.json",
+      "source": "datav-reference",
+      "bytes": 124421,
+      "sha256": "e2987b1bce569afa1da3b05196e199bc4357f8383c1631d7e4713c421fe44934"
+    },
+    {
+      "file": "datav-county/540300.json",
+      "source": "datav-reference",
+      "bytes": 84897,
+      "sha256": "ee46020d825b92a09cf95420f189375cb6e41b2d8526d457b2e8d64d54463adb"
+    },
+    {
+      "file": "datav-county/540400.json",
+      "source": "datav-reference",
+      "bytes": 95121,
+      "sha256": "27bef3f22a43499901c35d7835921397d35486c84bf09e388e52cd529d33f66a"
+    },
+    {
+      "file": "datav-county/540500.json",
+      "source": "datav-reference",
+      "bytes": 82627,
+      "sha256": "e1d2b4e1ad09cb73c41bea4dac44fd8582612fc293fbeafb43031d88a4e45de8"
+    },
+    {
+      "file": "datav-county/540600.json",
+      "source": "datav-reference",
+      "bytes": 78536,
+      "sha256": "a92793bbcc4696ec2ab1982cc93537390461b492e05d3c242da67220631d7582"
+    },
+    {
+      "file": "datav-county/542500.json",
+      "source": "datav-reference",
+      "bytes": 105557,
+      "sha256": "da68c94cdc219db95ea6fe6c075713214abeea9ea31e059f2323e4fd89827f4e"
+    },
+    {
+      "file": "datav-county/610100.json",
+      "source": "datav-reference",
+      "bytes": 77362,
+      "sha256": "17b60bf21415fc8ff30a4b4aa63edbc1ea8de1dc149fc0ddbf330517a6ebe317"
+    },
+    {
+      "file": "datav-county/610200.json",
+      "source": "datav-reference",
+      "bytes": 51853,
+      "sha256": "3fd39041e7b3a2a0c076992d1154484c9c21bcd7f4295783ab804daf38171536"
+    },
+    {
+      "file": "datav-county/610300.json",
+      "source": "datav-reference",
+      "bytes": 123031,
+      "sha256": "c49c4f21cbb9beef7298123b892172f59ef6cb14b23903a8fa117771c3e7fcae"
+    },
+    {
+      "file": "datav-county/610400.json",
+      "source": "datav-reference",
+      "bytes": 93015,
+      "sha256": "afad0f302a2e4fff6309582729121899ebeab7b9da725032faf4d77be9622a3b"
+    },
+    {
+      "file": "datav-county/610500.json",
+      "source": "datav-reference",
+      "bytes": 53373,
+      "sha256": "2f51d995b8e31643a933e76741d5f7e6d060ed20c36db3f25fda3f625f3f57d2"
+    },
+    {
+      "file": "datav-county/610600.json",
+      "source": "datav-reference",
+      "bytes": 101055,
+      "sha256": "75dc00682a5537400af33f1f843a0acae5dc16eeebfd2aa8bdfb5d6d1e30ef71"
+    },
+    {
+      "file": "datav-county/610700.json",
+      "source": "datav-reference",
+      "bytes": 76801,
+      "sha256": "78f9a1a3f7419e268ecd3207247ffd77f17672a61dccc1f806d148ce663a260f"
+    },
+    {
+      "file": "datav-county/610800.json",
+      "source": "datav-reference",
+      "bytes": 98165,
+      "sha256": "accded40abe1d14594001ea4f5aba012f22e1753eeb64d19a157a6cf1131a5ae"
+    },
+    {
+      "file": "datav-county/610900.json",
+      "source": "datav-reference",
+      "bytes": 58904,
+      "sha256": "cccf3fd3bce3859819522c517f46a29d31877c06b8f9281b37970a3e2ad15ab2"
+    },
+    {
+      "file": "datav-county/611000.json",
+      "source": "datav-reference",
+      "bytes": 64641,
+      "sha256": "cab0a43501cec6f556c39b9c9d0a6f6ae4789a518a72a7201997610b5d48d35d"
+    },
+    {
+      "file": "datav-county/620100.json",
+      "source": "datav-reference",
+      "bytes": 94009,
+      "sha256": "07ebb282943e632d051f6666abb06f348ba3144a154e5f9c72fd8f6fbd2ac069"
+    },
+    {
+      "file": "datav-county/620300.json",
+      "source": "datav-reference",
+      "bytes": 21132,
+      "sha256": "c698c63d4e8d99328f7e4b68acc8352c4017b1b6d43ae124bedd5a81e2330cba"
+    },
+    {
+      "file": "datav-county/620400.json",
+      "source": "datav-reference",
+      "bytes": 52976,
+      "sha256": "69e4c984fa30d15795605fe33ff960ab10bda8a7e6decc8c8531ddb0458c88d5"
+    },
+    {
+      "file": "datav-county/620500.json",
+      "source": "datav-reference",
+      "bytes": 90333,
+      "sha256": "80e979c1b3f1a01ddddb2eeea13f302d086214e0e0cdc49a607c00aaaa3801fa"
+    },
+    {
+      "file": "datav-county/620600.json",
+      "source": "datav-reference",
+      "bytes": 43198,
+      "sha256": "81e7201fcd998cccd4f79f90a478a91d3bf82d38740ce38b68eba849ad52d6a8"
+    },
+    {
+      "file": "datav-county/620700.json",
+      "source": "datav-reference",
+      "bytes": 61346,
+      "sha256": "c8ba7ff1203b01584079825a016235e64f01aeca622402fead3b0fb557144e60"
+    },
+    {
+      "file": "datav-county/620800.json",
+      "source": "datav-reference",
+      "bytes": 76642,
+      "sha256": "c1fe55255bb2ab753aa699952a9d84ad987a2de459f9ccb09061633d1f413158"
+    },
+    {
+      "file": "datav-county/620900.json",
+      "source": "datav-reference",
+      "bytes": 47296,
+      "sha256": "494d34fdd16d22da7cbb13bbd26eaa44df0f2e396668faecfb027313cca37754"
+    },
+    {
+      "file": "datav-county/621000.json",
+      "source": "datav-reference",
+      "bytes": 74744,
+      "sha256": "2b14454ce5d0602e697467ca0d7068d79bed8a69918d3d0a89f34642380bda36"
+    },
+    {
+      "file": "datav-county/621100.json",
+      "source": "datav-reference",
+      "bytes": 50921,
+      "sha256": "76db9d4cdfec2d3f7b1f4cd2144c06486a8f1a8e5843f2bf63af058d342fd98e"
+    },
+    {
+      "file": "datav-county/621200.json",
+      "source": "datav-reference",
+      "bytes": 75217,
+      "sha256": "5b95eb3b6891bc5dacc1556adb848346ffd714689afc481b42cfb2b8ee0ff7dc"
+    },
+    {
+      "file": "datav-county/622900.json",
+      "source": "datav-reference",
+      "bytes": 57188,
+      "sha256": "c48f95c30237ccdedbb301bd52d41b564d5617f23975c148d8f98c39e6368a2f"
+    },
+    {
+      "file": "datav-county/623000.json",
+      "source": "datav-reference",
+      "bytes": 92518,
+      "sha256": "719281047d6f617c97f6c17308779c0414fc5cac85038738062af31fdbfda1b7"
+    },
+    {
+      "file": "datav-county/630100.json",
+      "source": "datav-reference",
+      "bytes": 50635,
+      "sha256": "f05995e0bf6c83f2311fdddd54af582d7157d78e39207d15fbc5a204e1d20657"
+    },
+    {
+      "file": "datav-county/630200.json",
+      "source": "datav-reference",
+      "bytes": 38341,
+      "sha256": "ac7c0e0ad470a08319621f3e853f9799bb11dbe00da3b623672bb02d8fa8688a"
+    },
+    {
+      "file": "datav-county/632200.json",
+      "source": "datav-reference",
+      "bytes": 47529,
+      "sha256": "bdf90233477e0683007089daf7c2ec73c03891e63bf30d2334c564f42ccd439b"
+    },
+    {
+      "file": "datav-county/632300.json",
+      "source": "datav-reference",
+      "bytes": 38737,
+      "sha256": "0d5aa6e1967d58a141f37e86eee521a43e5470df26c0f88308a548c8df5ef108"
+    },
+    {
+      "file": "datav-county/632500.json",
+      "source": "datav-reference",
+      "bytes": 49077,
+      "sha256": "5e0f73290bdcaa6929e3116699ebd79f9a6dd85905064faa4e72ddd92874a85a"
+    },
+    {
+      "file": "datav-county/632600.json",
+      "source": "datav-reference",
+      "bytes": 95250,
+      "sha256": "3b5df30c5b173a52a1870e0936816f7754447aa79e96ef3ed575e4ea088fc482"
+    },
+    {
+      "file": "datav-county/632700.json",
+      "source": "datav-reference",
+      "bytes": 95016,
+      "sha256": "cb98e2615944362607a48760ce8a07bcd1a068d9432593433565ce7208eefdaf"
+    },
+    {
+      "file": "datav-county/632800.json",
+      "source": "datav-reference",
+      "bytes": 50046,
+      "sha256": "f583b31b7cfbe064ce647cb92600f32cccfea8d5759d203612e31e6b9eb0ade0"
+    },
+    {
+      "file": "datav-county/640100.json",
+      "source": "datav-reference",
+      "bytes": 31112,
+      "sha256": "2912071e7d83b32fe7a621bc9490318fa07a84b9cac1f6a2d6b5ec43aad263c5"
+    },
+    {
+      "file": "datav-county/640200.json",
+      "source": "datav-reference",
+      "bytes": 19409,
+      "sha256": "95a2984b18d1c0ef4494df5ad71acb90903680834cb35ca9c42ac4643127daee"
+    },
+    {
+      "file": "datav-county/640300.json",
+      "source": "datav-reference",
+      "bytes": 42908,
+      "sha256": "7f7fde54e61497905fa11f6a45a60d96f0ecc344870c45f2d04cd3f0bbaf24e7"
+    },
+    {
+      "file": "datav-county/640400.json",
+      "source": "datav-reference",
+      "bytes": 67542,
+      "sha256": "eecdf5587e9f569d0431689ee2d8c2c92cdc2a72b5f3e2649d7f5cf93de2a464"
+    },
+    {
+      "file": "datav-county/640500.json",
+      "source": "datav-reference",
+      "bytes": 32727,
+      "sha256": "ffed0ce2c1c8531f023605bdee84e2d8059a82b2a042610d73fea7222e43bae9"
+    },
+    {
+      "file": "datav-county/650100.json",
+      "source": "datav-reference",
+      "bytes": 42411,
+      "sha256": "b13c3e9887cc07a7b981a05c8515dcfb3b35cefb44c54006edc79571b2e3c704"
+    },
+    {
+      "file": "datav-county/650200.json",
+      "source": "datav-reference",
+      "bytes": 16856,
+      "sha256": "82598341d2b760dcece00d7e6ca310b00fddb90e771cc5f60fcc67e05c3d0e01"
+    },
+    {
+      "file": "datav-county/650400.json",
+      "source": "datav-reference",
+      "bytes": 49536,
+      "sha256": "9d6ab9aef4b801573bf57df214dd35088bbaa37f40856613c29d60419ae5cc83"
+    },
+    {
+      "file": "datav-county/650500.json",
+      "source": "datav-reference",
+      "bytes": 28352,
+      "sha256": "321ee52fb0a6f5684f5082468583b6b840c334bcf3b7234d49c7b858c6766df3"
+    },
+    {
+      "file": "datav-county/652300.json",
+      "source": "datav-reference",
+      "bytes": 74885,
+      "sha256": "090389fa1bbc7bd74262e8717c9ca5b0489f7c9e3557e9a3c641b9272f42e99a"
+    },
+    {
+      "file": "datav-county/652700.json",
+      "source": "datav-reference",
+      "bytes": 82464,
+      "sha256": "8080b9d303ceb6965f523c92bb901e61fce20b0569f36b2cae6b7a8fe2d5f853"
+    },
+    {
+      "file": "datav-county/652800.json",
+      "source": "datav-reference",
+      "bytes": 54159,
+      "sha256": "4dadaf284d63a3b138b2d30bfe09f2290bbd460f925a2647655540b2e8af8a54"
+    },
+    {
+      "file": "datav-county/652900.json",
+      "source": "datav-reference",
+      "bytes": 58784,
+      "sha256": "b0fe5dde21b90ead30fee4cb4ee00a250aac4d6c24740a0e5fff2b13becf18e0"
+    },
+    {
+      "file": "datav-county/653000.json",
+      "source": "datav-reference",
+      "bytes": 38963,
+      "sha256": "aaaf576d4f75063378f89934411110a47201796f905edfbf84d434a10717acbb"
+    },
+    {
+      "file": "datav-county/653100.json",
+      "source": "datav-reference",
+      "bytes": 72667,
+      "sha256": "c79376a512bfa012b3bc766640f9113b6646a4df145dd9f3eef3ab0333567d38"
+    },
+    {
+      "file": "datav-county/653200.json",
+      "source": "datav-reference",
+      "bytes": 68825,
+      "sha256": "430744f6f71fb672c80d5defc8b5fd68e615d5ed8193bd380b4a1e873573bd5e"
+    },
+    {
+      "file": "datav-county/654000.json",
+      "source": "datav-reference",
+      "bytes": 117667,
+      "sha256": "bf130f74c339dd083c88cd3096b0ff869928c0d4b40f59430b08bf5968782d01"
+    },
+    {
+      "file": "datav-county/654200.json",
+      "source": "datav-reference",
+      "bytes": 46281,
+      "sha256": "eb546e3844517f52ed9cf0edbd95991172d55e8cb2316e1ca32cca46c92c22bb"
+    },
+    {
+      "file": "datav-county/654300.json",
+      "source": "datav-reference",
+      "bytes": 54381,
+      "sha256": "d299b50e6bcf1782188f134e015cdb5d762d285741e084955517c8898085a05e"
+    }
+  ],
+  "global": {
+    "countries": {
+      "file": "shards/GLOBAL-0.json",
+      "count": 239,
+      "bytes": 2260820,
+      "sha256": "d5b6d0bda4d4911b49c3aba9a50a2f3d7b57a476e8bf633aa031d24a58a7b102",
+      "cell": 2,
+      "coordScale": 10000,
+      "bbox": [
+        -180,
+        -90,
+        180,
+        83.6341
+      ]
+    },
+    "admin1": {
+      "file": "shards/GLOBAL-1.json",
+      "count": 4543,
+      "bytes": 5176599,
+      "sha256": "17f7e2ff4c4bf4e554edfa87b8e606e3468c113b3e2bde4099e23b40a6db2f6d",
+      "cell": 1,
+      "coordScale": 1000,
+      "bbox": [
+        -180,
+        -90,
+        180,
+        83.634
+      ]
+    },
+    "detail": {
+      "countries": 239,
+      "admin1": 4543,
+      "skippedAdmin1": 53
+    }
+  },
+  "countries": {
+    "CN": {
+      "group": "CN",
+      "shards": {
+        "admin1": {
+          "file": "shards/CN-1.json",
+          "count": 34,
+          "bytes": 513879,
+          "sha256": "42055438d57e2d69961ed6c8caa603baa603d11a11ceb46841ec22774cbd13c5",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/CN-2.json",
+          "count": 359,
+          "bytes": 1188894,
+          "sha256": "5ff56cf05e21e2222e130adf5c7db0511c5f7bbb226e43932c5f1e291be7de20",
+          "cell": 0.25,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/CN-3.json",
+          "count": 2850,
+          "bytes": 1913073,
+          "sha256": "54944e23c9789d771b485e19b69b5c9a77b8c4316f75644b65e25799f70e072b",
+          "cell": 0.25,
+          "coordScale": 10000
+        }
+      },
+      "detail": {
+        "admin1": 34,
+        "admin1FromDissolve": 31,
+        "admin1Fallback": [
+          "710000"
+        ],
+        "admin2": 359,
+        "admin3": 2850,
+        "hkMoAdmin2": 26,
+        "fallbackAdmin2": 4,
+        "nearestMatchedA3": 7,
+        "unmatchedA3": 0,
+        "renamedDupA3": 43,
+        "unmatchedA3Sample": []
+      },
+      "name": {
+        "zh": "中国",
+        "en": "China",
+        "ja": "中国",
+        "local": "中国"
+      },
+      "levels": [
+        "admin1",
+        "admin2",
+        "admin3"
+      ],
+      "bbox": [
+        73.4487,
+        16.8278,
+        134.7752,
+        53.5608
+      ]
+    },
+    "JP": {
+      "group": "JP",
+      "shards": {
+        "admin1": {
+          "file": "shards/JP-1.json",
+          "count": 47,
+          "bytes": 262403,
+          "sha256": "c378be68c14a515fd09139d7f30430510c02432a4bca2137c526a3bb1c874a68",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/JP-2.json",
+          "count": 1718,
+          "bytes": 847613,
+          "sha256": "350c3319b170ad909e53567c373fda9021735b45c53ea97d9f01950a469a5718",
+          "cell": 0.25,
+          "coordScale": 10000
+        }
+      },
+      "detail": {
+        "admin1": 47,
+        "admin2": 1718,
+        "orphanAdmin2": 0,
+        "unnamedAdmin2": 24
+      },
+      "name": {
+        "zh": "日本",
+        "en": "Japan",
+        "ja": "日本"
+      },
+      "levels": [
+        "admin1",
+        "admin2"
+      ],
+      "bbox": [
+        122.9337,
+        24.0456,
+        153.9856,
+        45.5229
+      ]
+    },
+    "KR": {
+      "group": "KR",
+      "shards": {
+        "admin1": {
+          "file": "shards/KR-1.json",
+          "count": 17,
+          "bytes": 21848,
+          "sha256": "49c0f33e9474b6a3417814a8cbdd96f9fe27edc22e831247a6e58a45fb7641cb",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/KR-2.json",
+          "count": 228,
+          "bytes": 98951,
+          "sha256": "b22942df73ec198d2122e21f12ea79734bb387db54b8c1a29d87915b195baa3d",
+          "cell": 0.25,
+          "coordScale": 10000
+        }
+      },
+      "detail": {
+        "admin1": 17,
+        "admin2": 228,
+        "orphanAdmin2": 0,
+        "unnamedAdmin2": 0
+      },
+      "name": {
+        "zh": "韩国",
+        "en": "South Korea",
+        "ja": "韓国"
+      },
+      "levels": [
+        "admin1",
+        "admin2"
+      ],
+      "bbox": [
+        124.6136,
+        33.1938,
+        130.9207,
+        38.6243
+      ]
+    },
+    "US": {
+      "group": "US",
+      "shards": {
+        "admin1": {
+          "file": "shards/US-1.json",
+          "count": 56,
+          "bytes": 363538,
+          "sha256": "ef18bedebb410cb4cc731a9f9f3dfec0c256c3b67c85200aef2d4e6321d0e4e5",
+          "cell": 1,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/US-2.json",
+          "count": 3233,
+          "bytes": 1935205,
+          "sha256": "2b39ff15b372e1b461cdf9ff69a81452ef8adf49fe30d338310f88248f43af19",
+          "cell": 0.25,
+          "coordScale": 10000
+        }
+      },
+      "detail": {
+        "admin1": 56,
+        "admin2": 3233,
+        "orphanAdmin2": 0,
+        "unnamedAdmin2": 0
+      },
+      "name": {
+        "zh": "美国",
+        "en": "United States",
+        "ja": "アメリカ"
+      },
+      "levels": [
+        "admin1",
+        "admin2"
+      ],
+      "bbox": [
+        -179.1482,
+        -14.5495,
+        179.7739,
+        71.3526
+      ]
+    },
+    "AT": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/AT-1.json",
+          "count": 9,
+          "bytes": 6355,
+          "sha256": "aa80d6b18d07c3d8d99a51be7a85447d3090940c08fab14208df674daeb8f74d",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/AT-3.json",
+          "count": 2095,
+          "bytes": 412242,
+          "sha256": "0c7b87d64765e38c3ad8a19960cd13d90a054556e739a0ce931b04dcbe90fa3a",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 9,
+        "admin2": 0,
+        "admin3": 2095,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "奥地利",
+        "en": "Austria",
+        "ja": "オーストリア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        9.5307,
+        46.372,
+        17.161,
+        49.021
+      ]
+    },
+    "BE": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/BE-1.json",
+          "count": 3,
+          "bytes": 2575,
+          "sha256": "38cf49eab56de0b526c3de6e2b2841080c53bec1713a19730e357ad4e7e4cd56",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/BE-2.json",
+          "count": 11,
+          "bytes": 6008,
+          "sha256": "d304136e8a9fe13eeae8bf0dd479d212569a317a790e72b86ed07a9132f55586",
+          "cell": 0.25,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/BE-3.json",
+          "count": 581,
+          "bytes": 115708,
+          "sha256": "8ebf062ae222075314f291937109bd9a44452b12536ca2a29f7396d3e2c64bdf",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 3,
+        "admin2": 11,
+        "admin3": 581,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS1",
+          "admin2": "NUTS2",
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "比利时",
+        "en": "Belgium",
+        "ja": "ベルギー"
+      },
+      "levels": [
+        "admin1",
+        "admin2",
+        "admin3"
+      ],
+      "bbox": [
+        2.546,
+        49.4972,
+        6.405,
+        51.5025
+      ]
+    },
+    "BG": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/BG-1.json",
+          "count": 28,
+          "bytes": 14767,
+          "sha256": "902c8998f9eab1429c13bf94fba90ee37e5d92f88e426c8e012765f58409b11a",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/BG-3.json",
+          "count": 265,
+          "bytes": 69499,
+          "sha256": "00654cdbd5a794757e37a217e51af6b2421f59aac0c5c18663332a7a799f5d83",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 28,
+        "admin2": 0,
+        "admin3": 265,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "保加利亚",
+        "en": "Bulgaria",
+        "ja": "ブルガリア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        22.3602,
+        41.2391,
+        28.607,
+        44.2157
+      ]
+    },
+    "HR": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/HR-1.json",
+          "count": 21,
+          "bytes": 12866,
+          "sha256": "a8abbb02dd2b784b04221e1452d291b6af0c7a735dc8f4def95e567fbbd14837",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/HR-3.json",
+          "count": 556,
+          "bytes": 113293,
+          "sha256": "3a663d7c2be0666aef7bca770b98ca7f7937d9045195ce2c49e74bafb8326939",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 21,
+        "admin2": 0,
+        "admin3": 556,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "克罗地亚",
+        "en": "Croatia",
+        "ja": "クロアチア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        13.509,
+        42.3682,
+        19.445,
+        46.5403
+      ]
+    },
+    "CY": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/CY-1.json",
+          "count": 1,
+          "bytes": 786,
+          "sha256": "de9e09494d2be1e9bbb0c6d2ef218bf031975e1cf452f9467d760d9c991c6299",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/CY-3.json",
+          "count": 615,
+          "bytes": 130547,
+          "sha256": "2c256341b6841a79ca59c2bd43391d8d4bcad82ad0fb4b57e94d92621f38b355",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 1,
+        "admin2": 0,
+        "admin3": 615,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "塞浦路斯",
+        "en": "Cyprus",
+        "ja": "キプロス"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        32.27,
+        34.564,
+        34.579,
+        35.688
+      ]
+    },
+    "CZ": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/CZ-1.json",
+          "count": 14,
+          "bytes": 8200,
+          "sha256": "952b85ed4dea81c5361529dd88115353a8696e4939cf22f8aafc4aacc9a0e334",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/CZ-3.json",
+          "count": 6257,
+          "bytes": 1199328,
+          "sha256": "1ed08d761d10a7cc3708a6b45d8677398167d1c40bd49bcd7a2a5ae7eaec8ad9",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 14,
+        "admin2": 0,
+        "admin3": 6258,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "捷克",
+        "en": "Czech Republic",
+        "ja": "チェコ"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        12.1009,
+        48.555,
+        18.859,
+        51.055
+      ]
+    },
+    "DK": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/DK-1.json",
+          "count": 5,
+          "bytes": 5568,
+          "sha256": "17a71c8769ecffe16a563a34c694520f02a98392c9394531729b27180ab874be",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/DK-3.json",
+          "count": 99,
+          "bytes": 24825,
+          "sha256": "67e0767b3a93dccd228eb65d9d7a58696a5ba4c128832260022bdd7b75b62b5b",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 5,
+        "admin2": 0,
+        "admin3": 99,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "丹麦",
+        "en": "Denmark",
+        "ja": "デンマーク"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        8.075,
+        54.5672,
+        15.195,
+        57.6943
+      ]
+    },
+    "EE": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/EE-1.json",
+          "count": 5,
+          "bytes": 4275,
+          "sha256": "43fe13adc9e1f9311d2fe359480274149675ec9b5e39e7fdb77c998ef5bd17b9",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/EE-3.json",
+          "count": 79,
+          "bytes": 21153,
+          "sha256": "22e1973db62c2916128a81b9549db6aafb3b4197fbc3828f11545eb72721fac1",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 5,
+        "admin2": 0,
+        "admin3": 79,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "爱沙尼亚",
+        "en": "Estonia",
+        "ja": "エストニア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        21.844,
+        57.511,
+        28.206,
+        59.64
+      ]
+    },
+    "FI": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/FI-1.json",
+          "count": 19,
+          "bytes": 20647,
+          "sha256": "e68de7f1fdcc6acb3a891955a34ef357b224bb24b571a09193921e84b5ff70b0",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/FI-3.json",
+          "count": 310,
+          "bytes": 103366,
+          "sha256": "58ce545f80bf773afbe6a86796b1a09a947251c6322912c016ee18344d41601b",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 19,
+        "admin2": 0,
+        "admin3": 310,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "芬兰",
+        "en": "Finland",
+        "ja": "フィンランド"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        19.3445,
+        59.823,
+        31.586,
+        70.091
+      ]
+    },
+    "FR": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/FR-1.json",
+          "count": 18,
+          "bytes": 21076,
+          "sha256": "7f76e2432501eb01390ec839238f7feadd786bcd92c1c21c0c22a7dccd73e1da",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/FR-2.json",
+          "count": 101,
+          "bytes": 66395,
+          "sha256": "3391adb6fda32787e4a46beaa60c2ad6adf3fcc8ed588f4b83a57a612c9e6150",
+          "cell": 0.25,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/FR-3.json",
+          "count": 34964,
+          "bytes": 6691250,
+          "sha256": "2abb2b5970a4539f4febf3c68c21f8121217d8c2393cbd906965c92656b66318",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 18,
+        "admin2": 101,
+        "admin3": 34966,
+        "lauOrphan": 1,
+        "levels": {
+          "admin1": "NUTS1+FRY",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "法国",
+        "en": "France",
+        "ja": "フランス"
+      },
+      "levels": [
+        "admin1",
+        "admin2",
+        "admin3"
+      ],
+      "bbox": [
+        -63.088,
+        -21.3892,
+        55.8362,
+        51.0894
+      ]
+    },
+    "DE": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/DE-1.json",
+          "count": 16,
+          "bytes": 17194,
+          "sha256": "0ce75309bf92ddf6e8bea26443eb85bd333c817a72224b81a19d525efc91cc4c",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/DE-2.json",
+          "count": 401,
+          "bytes": 126590,
+          "sha256": "57a48bddcc73424f671d9a1c61f011fb47c398bf8bb02ab835c205a9c3bbdb56",
+          "cell": 0.25,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/DE-3.json",
+          "count": 11001,
+          "bytes": 2273676,
+          "sha256": "1efc46442deef8cbeffeac8f6191ab4d2689921225585e00c2897c85c4e2bcbc",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 16,
+        "admin2": 401,
+        "admin3": 11001,
+        "lauOrphan": 1,
+        "levels": {
+          "admin1": "NUTS1",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "德国",
+        "en": "Germany",
+        "ja": "ドイツ"
+      },
+      "levels": [
+        "admin1",
+        "admin2",
+        "admin3"
+      ],
+      "bbox": [
+        5.869,
+        47.271,
+        15.036,
+        55.045
+      ]
+    },
+    "EL": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/EL-1.json",
+          "count": 13,
+          "bytes": 15155,
+          "sha256": "bf179692690e2f4401548a2893c204381ec14cf614ad103e9aa3b3ae4d077fc4",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/EL-2.json",
+          "count": 52,
+          "bytes": 28782,
+          "sha256": "d291ca294b77e0beefcebb63fbb37a6ed1bfcbe6794f0bd7ccf85981c20df72b",
+          "cell": 0.25,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/EL-3.json",
+          "count": 6137,
+          "bytes": 1472574,
+          "sha256": "554fff061b86e737fef75f65d485cc9b6a945252f59b562398c2d95fa7b69487",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 13,
+        "admin2": 52,
+        "admin3": 6137,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "希腊",
+        "en": "Greece",
+        "ja": "ギリシャ"
+      },
+      "levels": [
+        "admin1",
+        "admin2",
+        "admin3"
+      ],
+      "bbox": [
+        19.374,
+        34.83,
+        29.605,
+        41.749
+      ]
+    },
+    "HU": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/HU-1.json",
+          "count": 20,
+          "bytes": 11170,
+          "sha256": "b7317c659c8b1d5545299cd39c5b385ec9e1cd38aadde85eb12114370a40afca",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/HU-3.json",
+          "count": 3155,
+          "bytes": 606959,
+          "sha256": "81a8d95296c62eb64224f8e02e87f5665509fb1ded1233b985b2036019090a02",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 20,
+        "admin2": 0,
+        "admin3": 3155,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "匈牙利",
+        "en": "Hungary",
+        "ja": "ハンガリー"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        16.1138,
+        45.7408,
+        22.8963,
+        48.585
+      ]
+    },
+    "IE": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/IE-1.json",
+          "count": 3,
+          "bytes": 3760,
+          "sha256": "6bc117325b98d7b44dcba0baace89903ddc154d552ddefa5b83b4e8fad383d13",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/IE-2.json",
+          "count": 8,
+          "bytes": 7562,
+          "sha256": "6617a78db475ba191559ae8e4f48abfc94c101423cc83b1f0d17ee8bd16e6b2d",
+          "cell": 0.25,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/IE-3.json",
+          "count": 166,
+          "bytes": 43797,
+          "sha256": "09f87910a1b84e9d4dcaa2ad4a51e1605f867ba0cf0db194792bf3867107b07a",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 3,
+        "admin2": 8,
+        "admin3": 166,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "爱尔兰",
+        "en": "Ireland",
+        "ja": "アイルランド"
+      },
+      "levels": [
+        "admin1",
+        "admin2",
+        "admin3"
+      ],
+      "bbox": [
+        -10.469,
+        51.456,
+        -5.999,
+        55.368
+      ]
+    },
+    "IT": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/IT-1.json",
+          "count": 21,
+          "bytes": 17815,
+          "sha256": "2c982c3a7b9dc10f85f80c00aea8fb842f0cb0b3e08b6f2f50014f42e2c70f24",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/IT-2.json",
+          "count": 107,
+          "bytes": 50171,
+          "sha256": "b8daa6eaceebdccca6fa91becd74c58c37fd7d2bd3df72a664d6600dcfe1ea36",
+          "cell": 0.25,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/IT-3.json",
+          "count": 7902,
+          "bytes": 1576503,
+          "sha256": "2982797da770524d0e3279b1f0ca35a1f4a1c06156c96728f0c549d13460a4e1",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 21,
+        "admin2": 107,
+        "admin3": 7903,
+        "lauOrphan": 2,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "意大利",
+        "en": "Italy",
+        "ja": "イタリア"
+      },
+      "levels": [
+        "admin1",
+        "admin2",
+        "admin3"
+      ],
+      "bbox": [
+        6.628,
+        35.494,
+        18.519,
+        47.092
+      ]
+    },
+    "LV": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/LV-1.json",
+          "count": 6,
+          "bytes": 4418,
+          "sha256": "fe4af864e3ffe7906628dde4e69dde226453f47aa292f560cf9a95b98dff7d23",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/LV-3.json",
+          "count": 119,
+          "bytes": 32123,
+          "sha256": "3d761f36eabb60a9fb479516f4020293f1c430e86f651fce8f826af565656b38",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 6,
+        "admin2": 0,
+        "admin3": 119,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "拉脱维亚",
+        "en": "Latvia",
+        "ja": "ラトビア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        20.981,
+        55.677,
+        28.241,
+        58.0749
+      ]
+    },
+    "LT": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/LT-1.json",
+          "count": 10,
+          "bytes": 6352,
+          "sha256": "dc1867d4835936479f0b95c41263617818872b472e761a236aedc7d26dafff49",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/LT-3.json",
+          "count": 60,
+          "bytes": 19247,
+          "sha256": "82b1bce7f8cb1efe885693813acdf1735b9d40a5138758e410379203ed6cbcad",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 10,
+        "admin2": 0,
+        "admin3": 60,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "立陶宛",
+        "en": "Lithuania",
+        "ja": "リトアニア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        20.956,
+        53.897,
+        26.831,
+        56.442
+      ]
+    },
+    "LU": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/LU-1.json",
+          "count": 1,
+          "bytes": 703,
+          "sha256": "0ba2deae0afb4d888bc53d9fc9951822b16153da93bea138c3c220a5a3ae4d3c",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/LU-3.json",
+          "count": 102,
+          "bytes": 19062,
+          "sha256": "a4d0f8d20d696a40ac690680ff445517364704baac9cd55e8504abb3db0ace99",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 1,
+        "admin2": 0,
+        "admin3": 102,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "卢森堡",
+        "en": "Luxembourg",
+        "ja": "ルクセンブルク"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        5.737,
+        49.449,
+        6.519,
+        50.183
+      ]
+    },
+    "MT": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/MT-1.json",
+          "count": 2,
+          "bytes": 688,
+          "sha256": "bae621f393f7e72fced1d779875553dfc9f88749946a89a4d10b294bb2c9f58a",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/MT-3.json",
+          "count": 68,
+          "bytes": 12709,
+          "sha256": "a6b1b2d293a9589237028fbeba10bc34b5b0e122ae8cb3c5a7e7ae20af00eaed",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 2,
+        "admin2": 0,
+        "admin3": 68,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "马耳他",
+        "en": "Malta",
+        "ja": "マルタ"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        14.185,
+        35.8073,
+        14.575,
+        36.082
+      ]
+    },
+    "NL": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/NL-1.json",
+          "count": 12,
+          "bytes": 7091,
+          "sha256": "862cdd982217154dd765292583a866e0ea177e380a6dee6e192ea746f9a2f585",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/NL-3.json",
+          "count": 355,
+          "bytes": 75593,
+          "sha256": "33867c999fb805c946e4ba0cb68a69df2cc1b05206fccd410997c590a994eb08",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 12,
+        "admin2": 0,
+        "admin3": 355,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "荷兰",
+        "en": "Netherlands",
+        "ja": "オランダ"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        3.3658,
+        50.754,
+        7.217,
+        53.5191
+      ]
+    },
+    "PL": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/PL-1.json",
+          "count": 17,
+          "bytes": 15077,
+          "sha256": "46645af070a31f882e62ed52f571c0bf7ce8b1f3a16ebd900f589363872e0242",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/PL-3.json",
+          "count": 2477,
+          "bytes": 571554,
+          "sha256": "a4251f1d92986bf5eae1c2c55bcec378fd26c5a493052fb2090368228f28e707",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 17,
+        "admin2": 0,
+        "admin3": 2477,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "波兰",
+        "en": "Poland",
+        "ja": "ポーランド"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        14.1393,
+        49.0147,
+        24.1212,
+        54.833
+      ]
+    },
+    "PT": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/PT-1.json",
+          "count": 7,
+          "bytes": 6433,
+          "sha256": "02428d9ec3dd24a492baa42a14d70da4e4fa00e5041164695add444027811985",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/PT-3.json",
+          "count": 3092,
+          "bytes": 630901,
+          "sha256": "5778d19878add80c3913ed188ae154163b0dd3abdc5f67e566e85035c2809d36",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 7,
+        "admin2": 0,
+        "admin3": 3092,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "葡萄牙",
+        "en": "Portugal",
+        "ja": "ポルトガル"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        -31.2674,
+        30.138,
+        -6.189,
+        42.1544
+      ]
+    },
+    "RO": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/RO-1.json",
+          "count": 42,
+          "bytes": 23874,
+          "sha256": "6e5ec21fe291eaa4bfc0cdf4b1839866ab042d7fb4907a3ad7646d8ccb99a87d",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/RO-3.json",
+          "count": 3181,
+          "bytes": 650105,
+          "sha256": "ac12921dee5de8a61745b497ec608cd39da2db9ed76e62740c95ab7394c295f7",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 42,
+        "admin2": 0,
+        "admin3": 3181,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "罗马尼亚",
+        "en": "Romania",
+        "ja": "ルーマニア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        20.2643,
+        43.62,
+        29.692,
+        48.264
+      ]
+    },
+    "SK": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/SK-1.json",
+          "count": 8,
+          "bytes": 4964,
+          "sha256": "acda314f175962a87d6c15fb031f52f827d8b4345ce299dd0f12ee740172f704",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/SK-3.json",
+          "count": 2927,
+          "bytes": 567752,
+          "sha256": "4fc3d7f112c42418bf68e6cdc679775b64711ffca311046398fc10e4defcacdc",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 8,
+        "admin2": 0,
+        "admin3": 2927,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "斯洛伐克",
+        "en": "Slovakia",
+        "ja": "スロバキア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        16.843,
+        47.731,
+        22.5668,
+        49.614
+      ]
+    },
+    "SI": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/SI-1.json",
+          "count": 12,
+          "bytes": 5366,
+          "sha256": "f0b4a23f46c6a7d14f5ad643e6554b202a14daee901bb261d75949ff23341fa8",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/SI-3.json",
+          "count": 212,
+          "bytes": 42617,
+          "sha256": "2503bf734e37740d169773809321e7fad4229d9192c7d890883a7d0469be5edb",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 12,
+        "admin2": 0,
+        "admin3": 212,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "斯洛文尼亚",
+        "en": "Slovenia",
+        "ja": "スロベニア"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        13.3981,
+        45.422,
+        16.5968,
+        46.876
+      ]
+    },
+    "ES": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/ES-1.json",
+          "count": 19,
+          "bytes": 20050,
+          "sha256": "e4b0899815f92e3f841c6fcf3d8b7a2dcd6385f0444378fb0da95d83276e6e73",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin2": {
+          "file": "shards/ES-2.json",
+          "count": 59,
+          "bytes": 44353,
+          "sha256": "0a29471881eaed391410a64885c5834b9442ca97273d9c26d6de2244ad00033d",
+          "cell": 0.25,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/ES-3.json",
+          "count": 8129,
+          "bytes": 1653901,
+          "sha256": "75ffe5eff075fd20b55f13a382dc577cc4ab855b9f091854c9036aab2e5f1bdb",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 19,
+        "admin2": 59,
+        "admin3": 8131,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "西班牙",
+        "en": "Spain",
+        "ja": "スペイン"
+      },
+      "levels": [
+        "admin1",
+        "admin2",
+        "admin3"
+      ],
+      "bbox": [
+        -18.1584,
+        27.6396,
+        4.313,
+        43.769
+      ]
+    },
+    "SE": {
+      "group": "EU",
+      "shards": {
+        "admin1": {
+          "file": "shards/SE-1.json",
+          "count": 21,
+          "bytes": 23335,
+          "sha256": "bbce4ea1ef1db3b0242241086bb640b9dd8d64b91a347aad1743ade9fc84df0a",
+          "cell": 0.5,
+          "coordScale": 10000
+        },
+        "admin3": {
+          "file": "shards/SE-3.json",
+          "count": 290,
+          "bytes": 105497,
+          "sha256": "f284e765f26d60b0abe6f2f2fac1021ae582ac8ce7a33712a1118af8f98ccc6f",
+          "cell": 0.25,
+          "coordScale": 1000
+        }
+      },
+      "detail": {
+        "admin1": 21,
+        "admin2": 0,
+        "admin3": 290,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "name": {
+        "zh": "瑞典",
+        "en": "Sweden",
+        "ja": "スウェーデン"
+      },
+      "levels": [
+        "admin1",
+        "admin3"
+      ],
+      "bbox": [
+        11.124,
+        55.338,
+        24.1551,
+        69.06
+      ]
+    }
+  },
+  "stats": {
+    "countries": 31,
+    "shards": 72,
+    "features": 109610,
+    "bytes": 34429025,
+    "byCountry": {
+      "CN": {
+        "features": 3243,
+        "bytes": 3615846,
+        "levels": {
+          "admin1": 34,
+          "admin2": 359,
+          "admin3": 2850
+        }
+      },
+      "JP": {
+        "features": 1765,
+        "bytes": 1110016,
+        "levels": {
+          "admin1": 47,
+          "admin2": 1718
+        }
+      },
+      "KR": {
+        "features": 245,
+        "bytes": 120799,
+        "levels": {
+          "admin1": 17,
+          "admin2": 228
+        }
+      },
+      "US": {
+        "features": 3289,
+        "bytes": 2298743,
+        "levels": {
+          "admin1": 56,
+          "admin2": 3233
+        }
+      },
+      "AT": {
+        "features": 2104,
+        "bytes": 418597,
+        "levels": {
+          "admin1": 9,
+          "admin3": 2095
+        }
+      },
+      "BE": {
+        "features": 595,
+        "bytes": 124291,
+        "levels": {
+          "admin1": 3,
+          "admin2": 11,
+          "admin3": 581
+        }
+      },
+      "BG": {
+        "features": 293,
+        "bytes": 84266,
+        "levels": {
+          "admin1": 28,
+          "admin3": 265
+        }
+      },
+      "HR": {
+        "features": 577,
+        "bytes": 126159,
+        "levels": {
+          "admin1": 21,
+          "admin3": 556
+        }
+      },
+      "CY": {
+        "features": 616,
+        "bytes": 131333,
+        "levels": {
+          "admin1": 1,
+          "admin3": 615
+        }
+      },
+      "CZ": {
+        "features": 6271,
+        "bytes": 1207528,
+        "levels": {
+          "admin1": 14,
+          "admin3": 6257
+        }
+      },
+      "DK": {
+        "features": 104,
+        "bytes": 30393,
+        "levels": {
+          "admin1": 5,
+          "admin3": 99
+        }
+      },
+      "EE": {
+        "features": 84,
+        "bytes": 25428,
+        "levels": {
+          "admin1": 5,
+          "admin3": 79
+        }
+      },
+      "FI": {
+        "features": 329,
+        "bytes": 124013,
+        "levels": {
+          "admin1": 19,
+          "admin3": 310
+        }
+      },
+      "FR": {
+        "features": 35083,
+        "bytes": 6778721,
+        "levels": {
+          "admin1": 18,
+          "admin2": 101,
+          "admin3": 34964
+        }
+      },
+      "DE": {
+        "features": 11418,
+        "bytes": 2417460,
+        "levels": {
+          "admin1": 16,
+          "admin2": 401,
+          "admin3": 11001
+        }
+      },
+      "EL": {
+        "features": 6202,
+        "bytes": 1516511,
+        "levels": {
+          "admin1": 13,
+          "admin2": 52,
+          "admin3": 6137
+        }
+      },
+      "HU": {
+        "features": 3175,
+        "bytes": 618129,
+        "levels": {
+          "admin1": 20,
+          "admin3": 3155
+        }
+      },
+      "IE": {
+        "features": 177,
+        "bytes": 55119,
+        "levels": {
+          "admin1": 3,
+          "admin2": 8,
+          "admin3": 166
+        }
+      },
+      "IT": {
+        "features": 8030,
+        "bytes": 1644489,
+        "levels": {
+          "admin1": 21,
+          "admin2": 107,
+          "admin3": 7902
+        }
+      },
+      "LV": {
+        "features": 125,
+        "bytes": 36541,
+        "levels": {
+          "admin1": 6,
+          "admin3": 119
+        }
+      },
+      "LT": {
+        "features": 70,
+        "bytes": 25599,
+        "levels": {
+          "admin1": 10,
+          "admin3": 60
+        }
+      },
+      "LU": {
+        "features": 103,
+        "bytes": 19765,
+        "levels": {
+          "admin1": 1,
+          "admin3": 102
+        }
+      },
+      "MT": {
+        "features": 70,
+        "bytes": 13397,
+        "levels": {
+          "admin1": 2,
+          "admin3": 68
+        }
+      },
+      "NL": {
+        "features": 367,
+        "bytes": 82684,
+        "levels": {
+          "admin1": 12,
+          "admin3": 355
+        }
+      },
+      "PL": {
+        "features": 2494,
+        "bytes": 586631,
+        "levels": {
+          "admin1": 17,
+          "admin3": 2477
+        }
+      },
+      "PT": {
+        "features": 3099,
+        "bytes": 637334,
+        "levels": {
+          "admin1": 7,
+          "admin3": 3092
+        }
+      },
+      "RO": {
+        "features": 3223,
+        "bytes": 673979,
+        "levels": {
+          "admin1": 42,
+          "admin3": 3181
+        }
+      },
+      "SK": {
+        "features": 2935,
+        "bytes": 572716,
+        "levels": {
+          "admin1": 8,
+          "admin3": 2927
+        }
+      },
+      "SI": {
+        "features": 224,
+        "bytes": 47983,
+        "levels": {
+          "admin1": 12,
+          "admin3": 212
+        }
+      },
+      "ES": {
+        "features": 8207,
+        "bytes": 1718304,
+        "levels": {
+          "admin1": 19,
+          "admin2": 59,
+          "admin3": 8129
+        }
+      },
+      "SE": {
+        "features": 311,
+        "bytes": 128832,
+        "levels": {
+          "admin1": 21,
+          "admin3": 290
+        }
+      },
+      "GLOBAL:countries": {
+        "features": 239,
+        "bytes": 2260820
+      },
+      "GLOBAL:admin1": {
+        "features": 4543,
+        "bytes": 5176599
+      }
+    }
+  }
+}

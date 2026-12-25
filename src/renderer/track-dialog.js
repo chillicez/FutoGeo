@@ -14,6 +14,7 @@ const TRACK_STATUS_META = {
   snap: { label: '吸附', cls: 'track-badge-snap' },
   interpolate: { label: '插值', cls: 'track-badge-interpolate' },
   boundary: { label: '端点吸附', cls: 'track-badge-boundary' },
+  manual: { label: '手动精调', cls: 'track-badge-manual' },
   skipped: { label: '超窗跳过', cls: 'track-badge-skipped' },
   'no-time': { label: '无时间', cls: 'track-badge-no-time' },
 };
@@ -25,7 +26,118 @@ const trackMatchState = {
   points: [],
   selectedPhotos: [], // [{ photoIndex, photo }]
   lastResult: null,
+  manualOverrides: new Map(), // photoKey -> { lat, lon, ele }
+  mapPreviewActive: false,
+  prevLeftBottomTab: 'exif',
+  savedSelection: null,
+  participantIndexSet: new Set(),
+  participantOrderedIndices: [],
 };
+
+// 地图预览态图层句柄
+let trackPreviewHaloLine = null;
+let trackPreviewDashedLine = null;
+let trackPreviewDotsGroup = null;
+const trackPreviewMarkers = new Map(); // clusterKey -> L.Marker
+const trackPreviewMarkerByPhotoIndex = new Map(); // photoIndex -> L.Marker
+let trackMarkerPulseTimer = 0;
+
+function isTrackMapPreviewActive() {
+  return Boolean(trackMatchState.mapPreviewActive);
+}
+
+function getTrackPhotoKey(photo, fallbackIndex = -1) {
+  if (photo?.filePath) return `path:${normalizeClientPathKey(photo.filePath)}`;
+  if (photo?.id) return `id:${photo.id}`;
+  return `idx:${fallbackIndex}`;
+}
+
+function resolveCurrentPhotoIndex(photo, fallbackIndex = -1) {
+  if (photo?.filePath) {
+    const idx = getPhotoIndexByPath(photo.filePath);
+    if (Number.isInteger(idx)) return idx;
+  }
+  if (photo) {
+    const direct = state.photos.indexOf(photo);
+    if (direct >= 0) return direct;
+  }
+  return fallbackIndex >= 0 && fallbackIndex < state.photos.length ? fallbackIndex : -1;
+}
+
+function rebuildTrackParticipantIndices() {
+  trackMatchState.participantIndexSet.clear();
+  trackMatchState.participantOrderedIndices = [];
+  for (const item of trackMatchState.selectedPhotos) {
+    const idx = resolveCurrentPhotoIndex(item.photo, item.photoIndex);
+    if (idx >= 0 && !trackMatchState.participantIndexSet.has(idx)) {
+      trackMatchState.participantIndexSet.add(idx);
+      trackMatchState.participantOrderedIndices.push(idx);
+    }
+  }
+  trackMatchState.participantOrderedIndices.sort((a, b) => a - b);
+}
+
+function isPhotoInTrackPreview(index) {
+  return trackMatchState.participantIndexSet.has(index);
+}
+
+function getEffectiveTrackMatches() {
+  const rawMatches = Array.isArray(trackMatchState.lastResult?.matches) ? trackMatchState.lastResult.matches : [];
+  return rawMatches.map((m) => {
+    const currentIndex = resolveCurrentPhotoIndex(m.photo, m.photoIndex);
+    const key = getTrackPhotoKey(m.photo, currentIndex);
+    const override = trackMatchState.manualOverrides.get(key);
+    if (override && Number.isFinite(override.lat) && Number.isFinite(override.lon)) {
+      return {
+        ...m,
+        photoIndex: currentIndex >= 0 ? currentIndex : m.photoIndex,
+        autoStatus: m.status,
+        status: 'manual',
+        matchedLat: override.lat,
+        matchedLon: override.lon,
+        matchedEle: Number.isFinite(override.ele) ? override.ele : null,
+        photoKey: key,
+      };
+    }
+    return {
+      ...m,
+      photoIndex: currentIndex >= 0 ? currentIndex : m.photoIndex,
+      photoKey: key,
+    };
+  });
+}
+
+function countEffectiveTrackMatches(effectiveMatches = getEffectiveTrackMatches()) {
+  const matchedStatuses = new Set(['exact', 'snap', 'interpolate', 'boundary', 'manual']);
+  let matched = 0;
+  let manual = 0;
+  for (const m of effectiveMatches) {
+    if (matchedStatuses.has(m.status)) matched += 1;
+    if (m.status === 'manual') manual += 1;
+  }
+  return { matched, manual, total: effectiveMatches.length };
+}
+
+/** 供左下角 EXIF 表在轨迹地图预览态下实时展示当前照片的预览坐标。 */
+function getTrackPreviewGpsForPhoto(photo) {
+  if (!isTrackMapPreviewActive() || !photo) return null;
+  const effective = getEffectiveTrackMatches();
+  const key = getTrackPhotoKey(photo, state.photos.indexOf(photo));
+  const hit = effective.find((m) => m.photoKey === key || m.photo === photo);
+  if (!hit) return null;
+  const matchedStatuses = new Set(['exact', 'snap', 'interpolate', 'boundary', 'manual']);
+  if (!matchedStatuses.has(hit.status) || !Number.isFinite(hit.matchedLat) || !Number.isFinite(hit.matchedLon)) {
+    return { gps: null, label: hit.status === 'no-time' ? '无拍摄时间' : '超窗未匹配' };
+  }
+  return {
+    gps: {
+      latitude: hit.matchedLat,
+      longitude: hit.matchedLon,
+      altitude: Number.isFinite(hit.matchedEle) ? hit.matchedEle : null,
+    },
+    label: hit.status === 'manual' ? '手动精调预览' : '轨迹匹配预览',
+  };
+}
 
 function populateTrackTimezoneSelect(select, selectedOffsetMin) {
   if (!select || !window.FutoTrackMatcher) return;
@@ -71,12 +183,96 @@ function showTrackThumbTooltip(photo, clientX, clientY) {
   els.trackThumbTooltip.style.top = `${Math.round(top)}px`;
 }
 
+function clearTrackPreviewMapLayers() {
+  if (trackMarkerPulseTimer) {
+    window.clearTimeout(trackMarkerPulseTimer);
+    trackMarkerPulseTimer = 0;
+  }
+  if (trackPreviewHaloLine) {
+    trackPreviewHaloLine.remove();
+    trackPreviewHaloLine = null;
+  }
+  if (trackPreviewDashedLine) {
+    trackPreviewDashedLine.remove();
+    trackPreviewDashedLine = null;
+  }
+  if (trackPreviewDotsGroup) {
+    trackPreviewDotsGroup.remove();
+    trackPreviewDotsGroup = null;
+  }
+  trackPreviewMarkers.forEach((m) => m.remove());
+  trackPreviewMarkers.clear();
+  trackPreviewMarkerByPhotoIndex.clear();
+}
+
+function updateTrackPreviewTopbarUI() {
+  if (!els.trackPreviewBar) return;
+  if (!trackMatchState.mapPreviewActive) {
+    els.trackPreviewBar.hidden = true;
+    return;
+  }
+  const counts = countEffectiveTrackMatches();
+  const manualNote = counts.manual > 0 ? `（含精调 ${counts.manual} 张）` : '';
+  if (els.trackPreviewStatus) {
+    els.trackPreviewStatus.textContent = `轨迹预览：已匹配 ${counts.matched} / ${counts.total} 张${manualNote}`;
+  }
+  if (els.trackPreviewApplyBtn) {
+    els.trackPreviewApplyBtn.disabled = counts.matched === 0;
+    els.trackPreviewApplyBtn.textContent = `应用（${counts.matched} 张）`;
+  }
+  els.trackPreviewBar.hidden = false;
+}
+
+function exitTrackMapPreviewMode({ restoreSelection = true, restoreTab = true } = {}) {
+  if (!trackMatchState.mapPreviewActive) return;
+  trackMatchState.mapPreviewActive = false;
+  clearTrackPreviewMapLayers();
+  updateTrackPreviewTopbarUI();
+
+  if (els.exifTabExplorer) {
+    els.exifTabExplorer.disabled = false;
+    els.exifTabExplorer.title = '';
+  }
+  if (restoreTab && typeof setLeftBottomTab === 'function') {
+    setLeftBottomTab(trackMatchState.prevLeftBottomTab || 'exif', { persist: false });
+  }
+  if (restoreSelection && trackMatchState.savedSelection) {
+    const saved = trackMatchState.savedSelection;
+    if (state.photos.length > 0) {
+      state.selectedIndex = Math.min(saved.selectedIndex, state.photos.length - 1);
+      const validSet = new Set(
+        Array.from(saved.selectedIndices).filter((i) => i >= 0 && i < state.photos.length)
+      );
+      state.selectedIndices = validSet.size > 0 ? validSet : new Set([state.selectedIndex]);
+      state.selectionAnchor = Math.min(saved.selectionAnchor ?? state.selectedIndex, state.photos.length - 1);
+    }
+  }
+
+  renderVirtualFilmstrip({ forceUpdate: true });
+  if (state.photos.length > 0) {
+    updateSelection({ animatePreview: false, scrollThumb: false, focusMap: false });
+  }
+  syncGroupMarkers();
+  syncSelectionMarkers();
+  updateActionState();
+}
+
 function closeTrackMatchDialog() {
   hideTrackThumbTooltip();
+  if (typeof cancelTrackDialogReverseLookup === 'function') {
+    cancelTrackDialogReverseLookup();
+  }
+  if (trackMatchState.mapPreviewActive) {
+    exitTrackMapPreviewMode({ restoreSelection: true, restoreTab: true });
+  }
   if (els.trackMatchOverlay) els.trackMatchOverlay.hidden = true;
   trackMatchState.points = [];
   trackMatchState.selectedPhotos = [];
   trackMatchState.lastResult = null;
+  trackMatchState.manualOverrides.clear();
+  trackMatchState.participantIndexSet.clear();
+  trackMatchState.participantOrderedIndices = [];
+  trackMatchState.savedSelection = null;
 }
 
 function formatTrackSpeed(speedMps) {
@@ -105,6 +301,12 @@ function recomputeAndRenderTrackMatch() {
   });
   trackMatchState.lastResult = result;
 
+  const effectiveByKey = new Map();
+  for (const em of getEffectiveTrackMatches()) {
+    effectiveByKey.set(em.photoKey, em);
+  }
+  const counts = countEffectiveTrackMatches();
+
   // 统计摘要栏
   if (els.trackMatchSummary) {
     const s = result.stats;
@@ -116,16 +318,36 @@ function recomputeAndRenderTrackMatch() {
       span.textContent = text;
       return span;
     };
-    els.trackMatchSummary.append(
-      makePill(`可匹配 ${s.matched} / ${s.total} 张`, s.matched > 0 ? 'is-ok' : 'is-warn'),
+    const pills = [
+      makePill(`可应用 ${counts.matched} / ${s.total} 张`, counts.matched > 0 ? 'is-ok' : 'is-warn'),
       makePill(`精确 ${s.exact} · 吸附 ${s.snap} · 插值 ${s.interpolate} · 端点 ${s.boundary}`, 'is-muted'),
+    ];
+    if (counts.manual > 0) {
+      pills.push(makePill(`地图手动精调 ${counts.manual} 张`, 'is-ok'));
+    }
+    pills.push(
       makePill(`超窗跳过 ${s.skipped} · 无时间 ${s.noTime}`, s.skipped > 0 ? 'is-warn' : 'is-muted'),
       makePill(`采样展示 ${sampledTrackCount} / ${trackMatchState.points.length} 航点`, 'is-muted')
     );
+    els.trackMatchSummary.append(...pills);
   }
 
   // 三列对照表（全部使用 textContent，防 XSS）
   const fragment = document.createDocumentFragment();
+  const reverseCoordsToLookup = [];
+  const reverseEnabled = typeof isReverseGeocodeEnabled === 'function' && isReverseGeocodeEnabled();
+  const makePlaceNode = (lat, lon) => {
+    if (!reverseEnabled) return null;
+    const coordId = makeCoordBucketId(lat, lon);
+    reverseCoordsToLookup.push({ lat, lon });
+    const placeEl = document.createElement('span');
+    placeEl.className = 'track-place-name';
+    placeEl.dataset.revCoord = coordId;
+    const cached = typeof getCachedReversePlace === 'function' ? getCachedReversePlace(lat, lon) : '';
+    placeEl.textContent = cached || '';
+    placeEl.hidden = !cached;
+    return placeEl;
+  };
   for (const row of result.timelineRows) {
     const tr = document.createElement('tr');
     const tdPhoto = document.createElement('td');
@@ -133,28 +355,30 @@ function recomputeAndRenderTrackMatch() {
     const tdTrack = document.createElement('td');
 
     if (row.kind === 'photo') {
-      const m = row.match;
-      const photo = m.photo;
-      const isMatched = ['exact', 'snap', 'interpolate', 'boundary'].includes(m.status);
+      const rawMatch = row.match;
+      const photo = rawMatch.photo;
+      const photoKey = getTrackPhotoKey(photo, rawMatch.photoIndex);
+      const m = effectiveByKey.get(photoKey) || rawMatch;
+      const isMatched = ['exact', 'snap', 'interpolate', 'boundary', 'manual'].includes(m.status);
       tr.className = `track-row-photo${isMatched ? '' : ' is-unmatched'}`;
 
       const photoBox = document.createElement('div');
       photoBox.className = 'track-photo-cell';
+      photoBox.addEventListener('mouseenter', (e) => showTrackThumbTooltip(photo, e.clientX, e.clientY));
+      photoBox.addEventListener('mousemove', (e) => showTrackThumbTooltip(photo, e.clientX, e.clientY));
+      photoBox.addEventListener('mouseleave', hideTrackThumbTooltip);
 
       const nameEl = document.createElement('span');
       nameEl.className = `track-photo-name${m.status === 'no-time' ? ' is-no-time' : ''}`;
       nameEl.textContent = photo.fileName || photo.title || '未命名照片';
-      nameEl.title = photo.fileName || '';
-      nameEl.addEventListener('mouseenter', (e) => showTrackThumbTooltip(photo, e.clientX, e.clientY));
-      nameEl.addEventListener('mousemove', (e) => showTrackThumbTooltip(photo, e.clientX, e.clientY));
-      nameEl.addEventListener('mouseleave', hideTrackThumbTooltip);
+      nameEl.title = '鼠标悬停预览缩略图';
 
       const timeEl = document.createElement('span');
       timeEl.className = 'track-time-mono';
       timeEl.textContent =
-        m.status === 'no-time'
+        rawMatch.status === 'no-time'
           ? '无 EXIF 拍摄时间'
-          : matcher.formatUtcInOffset(m.photoUtcMs, photoOffsetMin);
+          : matcher.formatUtcInOffset(rawMatch.photoUtcMs, photoOffsetMin);
 
       photoBox.append(nameEl, timeEl);
       tdPhoto.append(photoBox);
@@ -167,7 +391,7 @@ function recomputeAndRenderTrackMatch() {
       const refTime = document.createElement('span');
       refTime.className = 'track-time-mono';
       refTime.textContent =
-        m.status === 'no-time' ? '—' : matcher.formatUtcInOffset(m.photoUtcMs, photoOffsetMin);
+        rawMatch.status === 'no-time' ? '—' : matcher.formatUtcInOffset(rawMatch.photoUtcMs, photoOffsetMin);
 
       const statusInfo = TRACK_STATUS_META[m.status] || TRACK_STATUS_META.skipped;
       const badge = document.createElement('span');
@@ -175,6 +399,20 @@ function recomputeAndRenderTrackMatch() {
       badge.textContent = statusInfo.label;
 
       refTop.append(refTime, badge);
+
+      if (m.status === 'manual') {
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'track-manual-reset';
+        resetBtn.textContent = '↺ 恢复自动';
+        resetBtn.title = '取消地图手动精调，恢复为轨迹自动匹配结果';
+        resetBtn.addEventListener('click', () => {
+          trackMatchState.manualOverrides.delete(photoKey);
+          recomputeAndRenderTrackMatch();
+        });
+        refTop.append(resetBtn);
+      }
+
       refBox.append(refTop);
 
       if (isMatched && Number.isFinite(m.matchedLat) && Number.isFinite(m.matchedLon)) {
@@ -183,6 +421,8 @@ function recomputeAndRenderTrackMatch() {
         const altStr = Number.isFinite(m.matchedEle) ? ` · ${m.matchedEle.toFixed(1)} m` : '';
         coordsEl.textContent = `${m.matchedLat.toFixed(5)}, ${m.matchedLon.toFixed(5)}${altStr}`;
         refBox.append(coordsEl);
+        const placeEl = makePlaceNode(m.matchedLat, m.matchedLon);
+        if (placeEl) refBox.append(placeEl);
       }
       tdRef.append(refBox);
 
@@ -217,6 +457,8 @@ function recomputeAndRenderTrackMatch() {
 
       ptMeta.append(coordText, speedTag);
       ptBox.append(ptTime, ptMeta);
+      const trackPlaceEl = makePlaceNode(pt.lat, pt.lon);
+      if (trackPlaceEl) ptBox.append(trackPlaceEl);
       tdTrack.append(ptBox);
     }
 
@@ -225,11 +467,461 @@ function recomputeAndRenderTrackMatch() {
   }
 
   els.trackTimelineBody.replaceChildren(fragment);
-  if (els.trackMatchApply) {
-    const count = result.stats.matched;
-    els.trackMatchApply.disabled = count === 0;
-    els.trackMatchApply.textContent = `确认应用（${count} 张）`;
+  if (typeof cancelTrackDialogReverseLookup === 'function') {
+    cancelTrackDialogReverseLookup();
   }
+  if (reverseEnabled && reverseCoordsToLookup.length > 0 && typeof startTrackDialogReverseLookup === 'function') {
+    void startTrackDialogReverseLookup(reverseCoordsToLookup, (coordId, display) => {
+      if (!els.trackTimelineBody || !display) return;
+      els.trackTimelineBody
+        .querySelectorAll(`.track-place-name[data-rev-coord="${CSS.escape(coordId)}"]`)
+        .forEach((node) => {
+          node.textContent = display;
+          node.hidden = false;
+        });
+    });
+  }
+  if (els.trackMatchApply) {
+    els.trackMatchApply.disabled = counts.matched === 0;
+    els.trackMatchApply.textContent = `确认应用（${counts.matched} 张）`;
+  }
+  if (els.trackMatchMapPreviewBtn) {
+    els.trackMatchMapPreviewBtn.disabled = trackMatchState.points.length === 0;
+  }
+}
+
+function describeTrackPreviewTooltip(cluster) {
+  const count = cluster.items.length;
+  const first = cluster.items[0];
+  const coords = `${formatCoord(cluster.latitude, 'N', 'S')}, ${formatCoord(cluster.longitude, 'E', 'W')}`;
+  if (count > 1) {
+    return (
+      `<strong>${escapeHtml(`轨迹预览 · ${count} 张照片（#${formatIndex(first.index)} 起）`)}</strong>` +
+      `<br>${escapeHtml(coords)}<br>点击闪烁对应照片（放大拆开后可单张拖动精调）`
+    );
+  }
+  const tag = first.status === 'manual' ? '手动精调' : '轨迹匹配';
+  const alt = Number.isFinite(first.gps.altitude) ? ` · ${first.gps.altitude.toFixed(1)} m` : '';
+  return (
+    `<strong>${escapeHtml(`#${formatIndex(first.index)} ${first.photo.title}（${tag}）`)}</strong>` +
+    `<br>${escapeHtml(coords + alt)}<br>点击闪烁照片 · 按住拖动可精调位置`
+  );
+}
+
+function applyTrackPreviewMarkerDrag(item, newLatLng, { marker, origLatLng } = {}) {
+  const wgs = fromProviderLatLng(mapProvider, newLatLng);
+  if (!wgs || !Number.isFinite(wgs.latitude) || !Number.isFinite(wgs.longitude)) {
+    if (marker && origLatLng) marker.setLatLng(origLatLng);
+    return;
+  }
+  const lat = Math.max(-90, Math.min(90, Number(wgs.latitude.toFixed(6))));
+  const lon = Math.max(-180, Math.min(180, Number(wgs.longitude.toFixed(6))));
+  const prev = trackMatchState.manualOverrides.get(item.photoKey);
+  const initialEle = prev && Number.isFinite(prev.ele) ? prev.ele : item.gps.altitude;
+
+  trackMatchState.manualOverrides.set(item.photoKey, { lat, lon, ele: initialEle });
+  lastMarkerDragEndAt = Date.now();
+
+  syncTrackPreviewMarkersOnly();
+  updateTrackPreviewTopbarUI();
+  selectPhotoInTrackMapPreview(item.index, { pulseMarker: false, scrollThumb: false });
+  showToast(`已精调「${item.photo.fileName || item.photo.title}」位置（点击顶部“应用”后生效）`, 'info', 2600);
+
+  if (api?.getElevation && mapServices?.elevation?.auto !== false) {
+    api
+      .getElevation(lat, lon)
+      .then((res) => {
+        if (!res?.ok || !Number.isFinite(res.elevation)) return;
+        const curr = trackMatchState.manualOverrides.get(item.photoKey);
+        if (!curr || curr.lat !== lat || curr.lon !== lon) return;
+        curr.ele = Number(res.elevation.toFixed(1));
+        if (trackMatchState.mapPreviewActive) {
+          syncTrackPreviewMarkersOnly();
+          if (state.selectedIndex === item.index && state.photos[item.index]) {
+            renderExif(state.photos[item.index]);
+          }
+        }
+      })
+      .catch(() => {});
+  }
+}
+
+/** 仅同步轨迹预览态的实心聚合 / 单点可拖动 Marker（随地图缩放与底图切换实时刷新）。 */
+function syncTrackPreviewMarkersOnly() {
+  if (!map || !trackMatchState.mapPreviewActive) return;
+  trackPreviewMarkers.forEach((m) => m.remove());
+  trackPreviewMarkers.clear();
+  trackPreviewMarkerByPhotoIndex.clear();
+
+  const matchedStatuses = new Set(['exact', 'snap', 'interpolate', 'boundary', 'manual']);
+  const candidates = [];
+  for (const m of getEffectiveTrackMatches()) {
+    if (!matchedStatuses.has(m.status)) continue;
+    if (!Number.isFinite(m.matchedLat) || !Number.isFinite(m.matchedLon)) continue;
+    const index = resolveCurrentPhotoIndex(m.photo, m.photoIndex);
+    const photo = index >= 0 ? state.photos[index] : null;
+    if (!photo) continue;
+    candidates.push({
+      index,
+      photo,
+      photoKey: m.photoKey,
+      status: m.status,
+      gps: {
+        latitude: m.matchedLat,
+        longitude: m.matchedLon,
+        altitude: Number.isFinite(m.matchedEle) ? m.matchedEle : null,
+      },
+    });
+  }
+
+  if (candidates.length === 0) return;
+
+  const buckets = new Map();
+  for (const item of candidates) {
+    const latlng = toProviderLatLng(mapProvider, item.gps.latitude, item.gps.longitude);
+    const pt = map.latLngToContainerPoint(latlng);
+    const gx = Math.floor(pt.x / CLUSTER_PIXEL_SIZE);
+    const gy = Math.floor(pt.y / CLUSTER_PIXEL_SIZE);
+    const bucketKey = `${gx}:${gy}`;
+    let bucket = buckets.get(bucketKey);
+    if (!bucket) {
+      bucket = { key: bucketKey, items: [], sumLat: 0, sumLng: 0 };
+      buckets.set(bucketKey, bucket);
+    }
+    bucket.items.push(item);
+    bucket.sumLat += item.gps.latitude;
+    bucket.sumLng += item.gps.longitude;
+  }
+
+  const palette = [...GROUP_COLOR_COMMON, ...GROUP_COLOR_EXTRA];
+  const clusters = Array.from(buckets.values()).map((b) => ({
+    key: b.key,
+    items: b.items,
+    firstIndex: b.items[0].index,
+    latitude: b.sumLat / b.items.length,
+    longitude: b.sumLng / b.items.length,
+  }));
+  clusters.sort((a, b) => a.firstIndex - b.firstIndex);
+
+  clusters.forEach((cluster, idx) => {
+    const color = palette[idx % palette.length];
+    const count = cluster.items.length;
+    const isCluster = count > 1;
+    const latlng = toProviderLatLng(mapProvider, cluster.latitude, cluster.longitude);
+    // 预览态统一采用实心 Marker（isTemp = false）
+    const marker = L.marker(latlng, {
+      icon: createSelectionMarkerIcon(color, count, false),
+      interactive: true,
+      draggable: !isCluster,
+      keyboard: false,
+      zIndexOffset: 850 + Math.min(count, 50),
+    }).addTo(map);
+
+    marker.bindTooltip(describeTrackPreviewTooltip(cluster), {
+      direction: 'top',
+      offset: [0, -32],
+      opacity: 0.96,
+      className: 'futo-marker-tip',
+    });
+
+    const indices = cluster.items.map((item) => item.index);
+    indices.forEach((photoIdx) => trackPreviewMarkerByPhotoIndex.set(photoIdx, marker));
+
+    if (isCluster) {
+      bindClusterNoDragHint(marker, count);
+    } else {
+      const singleItem = cluster.items[0];
+      let origLatLng = null;
+      marker.on('dragstart', () => {
+        origLatLng = marker.getLatLng();
+      });
+      marker.on('drag', () => {
+        updateLiveDragCoordReadout(marker.getLatLng());
+      });
+      marker.on('dragend', () => {
+        applyTrackPreviewMarkerDrag(singleItem, marker.getLatLng(), { marker, origLatLng });
+      });
+    }
+
+    marker.on('click', () => {
+      if (Date.now() - lastMarkerDragEndAt < 250) return;
+      selectPhotoInTrackMapPreview(indices[0], { pulseMarker: false, scrollThumb: true });
+      pulseThumbs(indices);
+    });
+
+    trackPreviewMarkers.set(cluster.key, marker);
+  });
+}
+
+/** 在地图上绘制虚线轨迹、采样小圆点与实心照片预览 Marker。 */
+function renderTrackPreviewOnMap({ fitView = false } = {}) {
+  if (!map || !trackMatchState.mapPreviewActive || !window.FutoTrackMatcher) return;
+  clearTrackPreviewMapLayers();
+
+  const result = trackMatchState.lastResult;
+  const effectiveMatches = getEffectiveTrackMatches();
+  const trackPts = window.FutoTrackMatcher.buildPreviewTrackPoints(
+    result?.effectiveTrackPoints || [],
+    effectiveMatches
+  );
+
+  // 自动按首个匹配照片或首航点切换国内外底图，确保国内坐标系纠偏对齐道路
+  const firstMatched = effectiveMatches.find(
+    (m) => Number.isFinite(m.matchedLat) && Number.isFinite(m.matchedLon)
+  );
+  const anchorGps = firstMatched
+    ? { latitude: firstMatched.matchedLat, longitude: firstMatched.matchedLon }
+    : trackPts[0]
+      ? { latitude: trackPts[0].lat, longitude: trackPts[0].lon }
+      : null;
+  if (fitView && anchorGps) {
+    autoSwitchProviderForGps(anchorGps);
+  }
+
+  const allBoundsLatLngs = [];
+
+  if (trackPts.length >= 2) {
+    const polyLatLngs = trackPts.map((pt) => toProviderLatLng(mapProvider, pt.lat, pt.lon));
+    allBoundsLatLngs.push(...polyLatLngs);
+    trackPreviewHaloLine = L.polyline(polyLatLngs, {
+      color: '#ffffff',
+      weight: 5.5,
+      opacity: 0.78,
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false,
+    }).addTo(map);
+    trackPreviewDashedLine = L.polyline(polyLatLngs, {
+      color: '#2563eb',
+      weight: 3,
+      opacity: 0.9,
+      dashArray: '7, 7',
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false,
+    }).addTo(map);
+  } else if (trackPts.length === 1) {
+    allBoundsLatLngs.push(toProviderLatLng(mapProvider, trackPts[0].lat, trackPts[0].lon));
+  }
+
+  // 对话框中采样展示的轨迹航点以轻量小圆点标出，便于对照
+  const sampledRows = Array.isArray(result?.timelineRows)
+    ? result.timelineRows.filter((r) => r.kind === 'track' && r.point)
+    : [];
+  if (sampledRows.length > 0) {
+    trackPreviewDotsGroup = L.layerGroup().addTo(map);
+    for (const r of sampledRows) {
+      const pt = r.point;
+      const ll = toProviderLatLng(mapProvider, pt.lat, pt.lon);
+      L.circleMarker(ll, {
+        radius: 3.2,
+        color: '#ffffff',
+        weight: 1.3,
+        fillColor: '#1d4ed8',
+        fillOpacity: 0.9,
+        interactive: false,
+      }).addTo(trackPreviewDotsGroup);
+    }
+  }
+
+  for (const m of effectiveMatches) {
+    if (Number.isFinite(m.matchedLat) && Number.isFinite(m.matchedLon)) {
+      allBoundsLatLngs.push(toProviderLatLng(mapProvider, m.matchedLat, m.matchedLon));
+    }
+  }
+
+  if (fitView && allBoundsLatLngs.length > 0) {
+    userFocusedMap = true;
+    if (allBoundsLatLngs.length === 1) {
+      map.setView(allBoundsLatLngs[0], Math.min(mapProvider.maxZoom, 15), { animate: false });
+    } else {
+      const bounds = L.latLngBounds(allBoundsLatLngs);
+      map.fitBounds(bounds, {
+        padding: [52, 52],
+        maxZoom: Math.min(mapProvider.maxZoom, 17),
+        animate: false,
+      });
+    }
+    updateZoomUI();
+  }
+
+  syncTrackPreviewMarkersOnly();
+}
+
+/** 胶片条点选照片时，令对应的地图预览 Marker（或所在聚合点）轻微闪烁两下。 */
+function pulseTrackPreviewMarkerForPhoto(photoIndex) {
+  if (!map || !trackMatchState.mapPreviewActive) return;
+  const preview = getTrackPreviewGpsForPhoto(state.photos[photoIndex]);
+  if (!preview?.gps) {
+    showToast('该照片尚未匹配到轨迹坐标（可点击顶部“返回”微调时区或时钟）', 'info', 2400);
+    return;
+  }
+
+  const targetLatLng = toProviderLatLng(mapProvider, preview.gps.latitude, preview.gps.longitude);
+  if (!map.getBounds().pad(-0.08).contains(targetLatLng)) {
+    map.panTo(targetLatLng, { animate: !prefersReducedMotion(), duration: 0.45 });
+  }
+
+  const marker = trackPreviewMarkerByPhotoIndex.get(photoIndex);
+  const el = marker?.getElement?.();
+  const pin = el?.querySelector?.('.futo-pin');
+  if (!pin) return;
+
+  if (trackMarkerPulseTimer) {
+    window.clearTimeout(trackMarkerPulseTimer);
+    trackMarkerPulseTimer = 0;
+  }
+  document.querySelectorAll('.futo-pin.is-marker-pulse').forEach((node) => {
+    node.classList.remove('is-marker-pulse');
+  });
+  void pin.offsetWidth;
+  pin.classList.add('is-marker-pulse');
+  trackMarkerPulseTimer = window.setTimeout(() => {
+    trackMarkerPulseTimer = 0;
+    pin.classList.remove('is-marker-pulse');
+  }, 1200);
+}
+
+/** 轨迹地图预览态下切换查看参与匹配的照片（更新左上大图、左下 EXIF 与顶部坐标，可触发 Marker 闪烁）。 */
+function selectPhotoInTrackMapPreview(photoIndex, { pulseMarker = true, scrollThumb = false } = {}) {
+  if (!trackMatchState.mapPreviewActive) return;
+  if (!isPhotoInTrackPreview(photoIndex)) return;
+  const photo = state.photos[photoIndex];
+  if (!photo) return;
+
+  state.selectedIndex = photoIndex;
+  state.selectedIndices = new Set([photoIndex]);
+  state.selectionAnchor = photoIndex;
+
+  const previewInfo = getTrackPreviewGpsForPhoto(photo);
+  const previewGps = previewInfo?.gps || null;
+  const placeLabel = previewGps
+    ? `${formatCoord(previewGps.latitude, 'N', 'S')}, ${formatCoord(previewGps.longitude, 'E', 'W')}（${previewInfo.label}）`
+    : previewInfo?.label || '未匹配轨迹坐标';
+
+  if (els.previewImage) {
+    delete els.previewImage.dataset.fallback;
+    els.previewImage.src = photo.src || FALLBACK_PREVIEW;
+    els.previewImage.alt = `${photo.title} — ${placeLabel}`;
+  }
+  if (els.previewCounter) {
+    els.previewCounter.textContent = `${formatIndex(photoIndex)} / ${String(state.photos.length).padStart(2, '0')}`;
+  }
+  if (els.previewIndex) els.previewIndex.textContent = formatIndex(photoIndex);
+  if (els.previewTitle) els.previewTitle.textContent = photo.title;
+  if (els.previewLocation) els.previewLocation.textContent = placeLabel;
+
+  forEachVisibleThumb((thumb, idx) => {
+    const active = idx === photoIndex;
+    thumb.classList.toggle('is-active', active);
+    thumb.classList.toggle('is-selected', active);
+    thumb.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+
+  if (scrollThumb) {
+    scrollToThumbIndex(photoIndex, { behavior: prefersReducedMotion() ? 'auto' : 'smooth', align: 'center' });
+  }
+
+  renderExif(photo);
+
+  // 同步顶部照片坐标胶囊与左下角地图信息卡
+  if (previewGps) {
+    const place =
+      typeof getCachedReversePlace === 'function'
+        ? getCachedReversePlace(previewGps.latitude, previewGps.longitude)
+        : '';
+    headerTargetGps = { latitude: previewGps.latitude, longitude: previewGps.longitude };
+    if (els.mapHeaderCoords) {
+      const base = `${previewGps.latitude.toFixed(5)}, ${previewGps.longitude.toFixed(5)}`;
+      els.mapHeaderCoords.textContent = place ? `${base} · ${place}` : base;
+    }
+    if (els.mapCoordChip) els.mapCoordChip.hidden = false;
+    if (els.mapSpotKicker) els.mapSpotKicker.textContent = previewInfo.label;
+    if (els.mapSpotTitle) els.mapSpotTitle.textContent = photo.title;
+    if (els.mapSpotCoords) {
+      const alt = Number.isFinite(previewGps.altitude) ? ` · ${previewGps.altitude.toFixed(1)} m` : '';
+      const baseSpot = `${formatCoord(previewGps.latitude, 'N', 'S')}, ${formatCoord(previewGps.longitude, 'E', 'W')}${alt}`;
+      if (typeof renderSpotCoordsWithPlace === 'function') {
+        renderSpotCoordsWithPlace(els.mapSpotCoords, baseSpot, place);
+      } else {
+        els.mapSpotCoords.textContent = place ? `${baseSpot} · ${place}` : baseSpot;
+      }
+    }
+    if (!place && typeof requestActivePhotoReverseGeocode === 'function') {
+      const reqLat = previewGps.latitude;
+      const reqLng = previewGps.longitude;
+      requestActivePhotoReverseGeocode(reqLat, reqLng, () => {
+        if (!trackMatchState.mapPreviewActive || state.selectedIndex !== photoIndex) return;
+        selectPhotoInTrackMapPreview(photoIndex, { pulseMarker: false, scrollThumb: false });
+      });
+    }
+  } else {
+    headerTargetGps = null;
+    if (els.mapCoordChip) els.mapCoordChip.hidden = true;
+    if (els.mapSpotKicker) els.mapSpotKicker.textContent = '轨迹预览';
+    if (els.mapSpotTitle) els.mapSpotTitle.textContent = photo.title;
+    if (els.mapSpotCoords) els.mapSpotCoords.textContent = previewInfo?.label || '未匹配到轨迹坐标';
+  }
+
+  if (pulseMarker) {
+    pulseTrackPreviewMarkerForPhoto(photoIndex);
+  }
+}
+
+function stepPhotoInTrackMapPreview(delta) {
+  const list = trackMatchState.participantOrderedIndices;
+  if (!trackMatchState.mapPreviewActive || list.length === 0) return;
+  const pos = list.indexOf(state.selectedIndex);
+  const nextPos = pos === -1 ? 0 : (pos + delta + list.length) % list.length;
+  selectPhotoInTrackMapPreview(list[nextPos], { pulseMarker: true, scrollThumb: true });
+}
+
+function enterTrackMapPreview() {
+  if (!trackMatchState.lastResult || trackMatchState.points.length === 0) return;
+  hideTrackThumbTooltip();
+  rebuildTrackParticipantIndices();
+  if (trackMatchState.participantOrderedIndices.length === 0) return;
+
+  trackMatchState.prevLeftBottomTab = typeof leftBottomTab === 'string' ? leftBottomTab : 'exif';
+  trackMatchState.savedSelection = {
+    selectedIndex: state.selectedIndex,
+    selectedIndices: new Set(state.selectedIndices),
+    selectionAnchor: state.selectionAnchor,
+  };
+
+  if (els.trackMatchOverlay) els.trackMatchOverlay.hidden = true;
+
+  // 先切回 EXIF 标签再置入预览锁，并禁用资源管理器标签
+  if (typeof setLeftBottomTab === 'function') {
+    setLeftBottomTab('exif', { persist: false });
+  }
+  trackMatchState.mapPreviewActive = true;
+  if (els.exifTabExplorer) {
+    els.exifTabExplorer.disabled = true;
+    els.exifTabExplorer.title = '轨迹地图预览中，退出预览后可切换资源管理器';
+  }
+
+  // 暂时隐藏常规模式的普通 Marker，只保留干净的轨迹预览图层
+  hideMapContextMenu();
+  hideFilmstripContextMenu();
+  clearActiveMarker();
+  clearGroupMarkers();
+  clearSelectionMarkers();
+
+  updateTrackPreviewTopbarUI();
+  updateActionState();
+  renderVirtualFilmstrip({ forceUpdate: true });
+
+  const firstParticipant = trackMatchState.participantOrderedIndices[0];
+  renderTrackPreviewOnMap({ fitView: true });
+  selectPhotoInTrackMapPreview(firstParticipant, { pulseMarker: false, scrollThumb: true });
+}
+
+function returnFromTrackMapPreviewToDialog() {
+  if (!trackMatchState.mapPreviewActive) return;
+  exitTrackMapPreviewMode({ restoreSelection: true, restoreTab: true });
+  recomputeAndRenderTrackMatch();
+  if (els.trackMatchOverlay) els.trackMatchOverlay.hidden = false;
 }
 
 async function handleImportTrackForSelection() {
@@ -285,6 +977,7 @@ async function handleImportTrackForSelection() {
   trackMatchState.detectedOffsetMin = Number.isFinite(parsed.detectedOffsetMin) ? parsed.detectedOffsetMin : 0;
   trackMatchState.points = Array.isArray(parsed.points) ? parsed.points : [];
   trackMatchState.selectedPhotos = readyItems;
+  trackMatchState.manualOverrides.clear();
 
   if (els.trackMatchSubtitle) {
     els.trackMatchSubtitle.textContent =
@@ -302,8 +995,8 @@ async function handleImportTrackForSelection() {
 }
 
 function confirmApplyTrackMatch() {
-  const result = trackMatchState.lastResult;
-  if (!result || !Array.isArray(result.matches)) return;
+  const effectiveMatches = getEffectiveTrackMatches();
+  if (effectiveMatches.length === 0) return;
 
   // 按 filePath 或对象引用重新定位当前 state.photos 下标，防止弹窗期间发生排序或失败项移除导致索引错位。
   const indexByPath = new Map();
@@ -312,8 +1005,8 @@ function confirmApplyTrackMatch() {
   });
 
   const historyItems = [];
-  for (const m of result.matches) {
-    if (!['exact', 'snap', 'interpolate', 'boundary'].includes(m.status)) continue;
+  for (const m of effectiveMatches) {
+    if (!['exact', 'snap', 'interpolate', 'boundary', 'manual'].includes(m.status)) continue;
     let currentIndex = -1;
     if (m.photo?.filePath) {
       const hit = indexByPath.get(normalizeClientPathKey(m.photo.filePath));
@@ -363,6 +1056,7 @@ function confirmApplyTrackMatch() {
 }
 
 function showFilmstripContextMenu(clientX, clientY) {
+  if (isTrackMapPreviewActive()) return;
   const menu = els.filmstripContextMenu;
   if (!menu) return;
   hideMapContextMenu();
@@ -421,10 +1115,16 @@ function copySelectedGps() {
     longitude: Number(gps.longitude),
     altitude: Number.isFinite(gps.altitude) ? Number(gps.altitude) : null,
   };
+  const clipText = `${copiedGps.latitude.toFixed(6)}, ${copiedGps.longitude.toFixed(6)}`;
+  if (api?.writeClipboardText) {
+    api.writeClipboardText(clipText).catch(() => {});
+  } else if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(clipText).catch(() => {});
+  }
   updateCopiedGpsUI();
   syncHistoryState();
   const alt = Number.isFinite(copiedGps.altitude) ? `，海拔 ${copiedGps.altitude.toFixed(1)} m` : '';
-  showToast(`已复制 GPS 信息：${formatContextCoords(copiedGps.latitude, copiedGps.longitude)}${alt}`, 'success', 2600);
+  showToast(`已复制 GPS 信息：${clipText}${alt}（已同步到系统剪贴板）`, 'success', 2800);
 }
 
 function cancelCopiedGps() {
@@ -601,6 +1301,9 @@ function refreshAfterGpsChange() {
 
 /** 切换文件夹时清空临时赋值历史、分组 Marker 与右键菜单。 */
 function resetGpsSession() {
+  if (trackMatchState.mapPreviewActive) {
+    closeTrackMatchDialog();
+  }
   history.undoStack = [];
   history.redoStack = [];
   copiedGps = null;

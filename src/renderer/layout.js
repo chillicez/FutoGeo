@@ -137,6 +137,41 @@ function startLeftHeightResize(event) {
   });
 }
 
+/** 左右拖动：调整 EXIF 信息框中项目名与数据值的列宽比例（锁定窗口比例时禁用）。 */
+function applyExifLabelRatio(ratio) {
+  const num = Number(ratio);
+  const clamped = Number.isFinite(num)
+    ? Math.min(EXIF_LABEL_RATIO_MAX, Math.max(EXIF_LABEL_RATIO_MIN, num))
+    : EXIF_LABEL_RATIO_DEFAULT;
+  state.exifLabelRatio = clamped;
+  const pct = `${(clamped * 100).toFixed(2)}%`;
+  const restPct = `${((1 - clamped) * 100).toFixed(2)}%`;
+  if (els.exifBody) {
+    els.exifBody.style.setProperty('--exif-label-ratio', pct);
+  }
+  if (els.exifColLabel) els.exifColLabel.style.width = pct;
+  if (els.exifColValue) els.exifColValue.style.width = restPct;
+  scheduleSaveLayoutState();
+}
+
+function startExifColResize(event) {
+  if (state.layoutLocked || !els.exifBody) return;
+  const startX = event.clientX;
+  const bodyRect = els.exifBody.getBoundingClientRect();
+  if (bodyRect.width <= 0) return;
+  const startPx = (state.exifLabelRatio || EXIF_LABEL_RATIO_DEFAULT) * bodyRect.width;
+
+  startSplitterDrag(event, {
+    cursorClass: 'is-resizing-columns',
+    onMove: (moveEvent) => {
+      const rect = els.exifBody.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const nextRatio = (startPx + (moveEvent.clientX - startX)) / rect.width;
+      applyExifLabelRatio(nextRatio);
+    },
+  });
+}
+
 /* --------------------------------------------------------------------------
    视图菜单：锁定窗口比例
    -------------------------------------------------------------------------- */
@@ -146,7 +181,7 @@ function applyLayoutLock(locked) {
   const isLocked = state.layoutLocked;
   document.body.classList.toggle('is-layout-locked', isLocked);
 
-  [els.filmstripResizer, els.leftWidthResizer, els.leftHeightResizer].forEach((handle) => {
+  [els.filmstripResizer, els.leftWidthResizer, els.leftHeightResizer, els.exifColResizer].forEach((handle) => {
     if (!handle) return;
     handle.setAttribute('aria-disabled', isLocked ? 'true' : 'false');
     handle.tabIndex = isLocked ? -1 : 0;

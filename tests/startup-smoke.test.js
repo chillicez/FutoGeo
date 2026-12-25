@@ -66,6 +66,9 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   assert.equal(typeof sandbox.buildFilmstrip, 'function');
   assert.equal(typeof sandbox.initMap, 'function');
   assert.equal(typeof sandbox.handleOpenFolder, 'function');
+  assert.equal(typeof sandbox.enterTrackMapPreview, 'function');
+  assert.equal(typeof sandbox.returnFromTrackMapPreviewToDialog, 'function');
+  assert.equal(typeof sandbox.isTrackMapPreviewActive, 'function');
 
   // 回归测试：打开设置并来回切换「通用」与「地图服务」标签页，未作任何修改时不应误判为 dirty
   sandbox.openSettings('general');

@@ -26,6 +26,10 @@ const LEFT_RATIO_MIN = 0.2;
 const LEFT_RATIO_MAX = 0.4;
 /** 左侧预览区高度占比：默认上下均分。 */
 const PREVIEW_RATIO_DEFAULT = 0.5;
+/** EXIF 表格项目名列宽默认比例（33%，可拖动范围 18%–65%）。 */
+const EXIF_LABEL_RATIO_DEFAULT = 0.33;
+const EXIF_LABEL_RATIO_MIN = 0.18;
+const EXIF_LABEL_RATIO_MAX = 0.65;
 
 /** 演示位置（抽象示意坐标，非真实地理数据）。 */
 const LOCATIONS = {
@@ -253,6 +257,7 @@ function scheduleSaveLayoutState() {
         leftRatio: state.leftRatio,
         previewRatio: state.previewRatio,
         filmstripHeight: state.filmstripHeight,
+        exifLabelRatio: state.exifLabelRatio,
       })
       .catch(() => {});
   }, 260);
@@ -269,6 +274,7 @@ function flushLayoutState() {
       leftRatio: state.leftRatio,
       previewRatio: state.previewRatio,
       filmstripHeight: state.filmstripHeight,
+      exifLabelRatio: state.exifLabelRatio,
     })
     .catch(() => {});
 }
@@ -426,8 +432,7 @@ function showToast(message, type = 'info', duration = 2800) {
 function cacheElements() {
   const ids = [
     'albumName',
-    'dataBadge',
-    'dataBadgeText',
+    'mapChip',
     'openFolderBtn',
     'saveGpsBtn',
     'workspace',
@@ -452,6 +457,9 @@ function cacheElements() {
     'exifTabExplorer',
     'explorerRefreshRootsBtn',
     'exifBody',
+    'exifColResizer',
+    'exifColLabel',
+    'exifColValue',
     'exifTableBody',
     'explorerBody',
     'explorerTree',
@@ -469,6 +477,10 @@ function cacheElements() {
     'searchCoordFocus',
     'searchCoordClose',
     'searchHeaderCoords',
+    'trackPreviewBar',
+    'trackPreviewStatus',
+    'trackPreviewBackBtn',
+    'trackPreviewApplyBtn',
     'mapSearchBox',
     'mapSearchEngine',
     'mapSearchInput',
@@ -489,6 +501,7 @@ function cacheElements() {
     'mapContextMeta',
     'copiedGpsBanner',
     'copiedGpsText',
+    'copiedGpsClose',
     'filmstripContextMenu',
     'filmCtxCopyGps',
     'filmCtxPasteGps',
@@ -511,6 +524,7 @@ function cacheElements() {
     'trackTimelineWrap',
     'trackTimelineBody',
     'trackMatchCancel',
+    'trackMatchMapPreviewBtn',
     'trackMatchApply',
     'trackThumbTooltip',
     'trackThumbTooltipImg',
@@ -584,6 +598,12 @@ function cacheElements() {
     'setDefaultLayer',
     'setDefaultSearchEngine',
     'setPreferLocalGazetteer',
+    'setReverseGeoEnabled',
+    'setReverseGeoUseLocal',
+    'setReverseGeoLang',
+    'setReverseGeoUseTiandituNonZh',
+    'reverseGeoSubFields',
+    'reverseGeoTiandituNonZhRow',
     'setAutoSwitchRegion',
     'setDomesticProvider',
     'setOverseasProvider',

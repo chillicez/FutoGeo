@@ -17,6 +17,7 @@ const { buildImageSignature, createFolderLoader } = require('./src/main/folder-l
 const { createNetServices } = require('./src/main/net-services');
 const { createExplorerService } = require('./src/main/explorer-service');
 const { createGazetteerService } = require('./src/main/gazetteer-service');
+const { createReverseGeoService } = require('./src/main/reverse-geo-service');
 const { createMenuWindow } = require('./src/main/menu-window');
 const { registerAllIpcHandlers } = require('./src/main/ipc-handlers');
 const { stopTrackWorker } = require('./src/main/track-worker');
@@ -53,14 +54,21 @@ const netServices = createNetServices({
 });
 const explorerService = createExplorerService({ imageExtensions: IMAGE_EXTENSIONS });
 const gazetteerService = createGazetteerService(path.join(__dirname, 'data', 'gazetteer.json'));
+const reverseGeoService = createReverseGeoService({
+  dataDir: path.join(__dirname, 'data', 'reverse'),
+  getSettings: settingsStore.getSettings,
+  getUserDataDir: () => app.getPath('userData'),
+  getSystemLocale: () => app.getLocale(),
+  fetchJsonWithTimeout: netServices.fetchJsonWithTimeout,
+});
 const isTrustedIpcEvent = createTrustedIpcChecker(path.join(__dirname, 'index.html'));
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.futogeo.desktop');
   }
 
-  settingsStore.loadSettings();
+  await settingsStore.loadSettingsAsync();
   settingsStore.applyProxySettings();
   registerAllIpcHandlers(createGuardedIpcMain(ipcMain, isTrustedIpcEvent), {
     runtime,
@@ -72,6 +80,7 @@ app.whenReady().then(() => {
     netServices,
     explorerService,
     gazetteerService,
+    reverseGeoService,
     menuWindow,
   });
   menuWindow.buildApplicationMenu();
@@ -104,4 +113,5 @@ app.on('will-quit', () => {
   previewCache.saveCacheIndexSync();
   exiftool.stop();
   stopTrackWorker();
+  reverseGeoService.flushRemoteCacheSync();
 });

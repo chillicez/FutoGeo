@@ -137,6 +137,7 @@ const DEFAULT_MAP_SERVICES = {
   mapbox: { enabled: false, token: '', style: 'streets-v11' },
   customXyz: { enabled: false, name: '', url: '', crs: 'wgs84' },
   elevation: { auto: true, source: 'auto', timeoutMs: 3500 },
+  reverseGeocode: { enabled: false, useLocalDb: true, language: 'system', useTiandituForNonZh: false },
 };
 const DEFAULT_GENERAL_SETTINGS = {
   configPathMode: 'userData',

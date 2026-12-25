@@ -1,0 +1,278 @@
+'use strict';
+
+/** EU 27 成员国（GISCO CNTR_CODE，希腊为 EL）。 */
+const EU27 = [
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'EL', 'HU', 'IE', 'IT',
+  'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+];
+
+/**
+ * EU 各国行政层级映射（逐国配置，不按 NUTS 级别数字硬套）：
+ * admin1 = 州/大区/省，admin2 = 县/区级（无对应行政层级时为 null），admin3 = LAU 市镇。
+ * NUTS1 为统计大区（如意大利、西班牙、波兰、瑞典）时不作为一级行政区。
+ */
+const EU_LEVELS = {
+  AT: { admin1: 'NUTS2', admin2: null, admin3: 'LAU' },
+  BE: { admin1: 'NUTS1', admin2: 'NUTS2', admin3: 'LAU' },
+  BG: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  HR: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  CY: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  CZ: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  DK: { admin1: 'NUTS2', admin2: null, admin3: 'LAU' },
+  EE: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  FI: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  FR: { admin1: 'NUTS1+FRY', admin2: 'NUTS3', admin3: 'LAU' },
+  DE: { admin1: 'NUTS1', admin2: 'NUTS3', admin3: 'LAU' },
+  EL: { admin1: 'NUTS2', admin2: 'NUTS3', admin3: 'LAU' },
+  HU: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  IE: { admin1: 'NUTS2', admin2: 'NUTS3', admin3: 'LAU' },
+  IT: { admin1: 'NUTS2', admin2: 'NUTS3', admin3: 'LAU' },
+  LV: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  LT: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  LU: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  MT: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  NL: { admin1: 'NUTS2', admin2: null, admin3: 'LAU' },
+  PL: { admin1: 'NUTS2', admin2: null, admin3: 'LAU' },
+  PT: { admin1: 'NUTS2', admin2: null, admin3: 'LAU' },
+  RO: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  SK: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  SI: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+  ES: { admin1: 'NUTS2', admin2: 'NUTS3', admin3: 'LAU' },
+  SE: { admin1: 'NUTS3', admin2: null, admin3: 'LAU' },
+};
+
+/** 日本 47 都道府县：键为 geoBoundaries 英文名去掉 " Prefecture" 后的规范化名称。 */
+const JP_PREFECTURES = {
+  Hokkaido: { ja: '北海道', zh: '北海道' },
+  Aomori: { ja: '青森県', zh: '青森县' },
+  Iwate: { ja: '岩手県', zh: '岩手县' },
+  Miyagi: { ja: '宮城県', zh: '宫城县' },
+  Akita: { ja: '秋田県', zh: '秋田县' },
+  Yamagata: { ja: '山形県', zh: '山形县' },
+  Fukushima: { ja: '福島県', zh: '福岛县' },
+  Ibaraki: { ja: '茨城県', zh: '茨城县' },
+  Tochigi: { ja: '栃木県', zh: '栃木县' },
+  Gunma: { ja: '群馬県', zh: '群马县' },
+  Saitama: { ja: '埼玉県', zh: '埼玉县' },
+  Chiba: { ja: '千葉県', zh: '千叶县' },
+  Tokyo: { ja: '東京都', zh: '东京都' },
+  Kanagawa: { ja: '神奈川県', zh: '神奈川县' },
+  Niigata: { ja: '新潟県', zh: '新潟县' },
+  Toyama: { ja: '富山県', zh: '富山县' },
+  Ishikawa: { ja: '石川県', zh: '石川县' },
+  Fukui: { ja: '福井県', zh: '福井县' },
+  Yamanashi: { ja: '山梨県', zh: '山梨县' },
+  Nagano: { ja: '長野県', zh: '长野县' },
+  Gifu: { ja: '岐阜県', zh: '岐阜县' },
+  Shizuoka: { ja: '静岡県', zh: '静冈县' },
+  Aichi: { ja: '愛知県', zh: '爱知县' },
+  Mie: { ja: '三重県', zh: '三重县' },
+  Shiga: { ja: '滋賀県', zh: '滋贺县' },
+  Kyoto: { ja: '京都府', zh: '京都府' },
+  Osaka: { ja: '大阪府', zh: '大阪府' },
+  Hyogo: { ja: '兵庫県', zh: '兵库县' },
+  Nara: { ja: '奈良県', zh: '奈良县' },
+  Wakayama: { ja: '和歌山県', zh: '和歌山县' },
+  Tottori: { ja: '鳥取県', zh: '鸟取县' },
+  Shimane: { ja: '島根県', zh: '岛根县' },
+  Okayama: { ja: '岡山県', zh: '冈山县' },
+  Hiroshima: { ja: '広島県', zh: '广岛县' },
+  Yamaguchi: { ja: '山口県', zh: '山口县' },
+  Tokushima: { ja: '徳島県', zh: '德岛县' },
+  Kagawa: { ja: '香川県', zh: '香川县' },
+  Ehime: { ja: '愛媛県', zh: '爱媛县' },
+  Kochi: { ja: '高知県', zh: '高知县' },
+  Fukuoka: { ja: '福岡県', zh: '福冈县' },
+  Saga: { ja: '佐賀県', zh: '佐贺县' },
+  Nagasaki: { ja: '長崎県', zh: '长崎县' },
+  Kumamoto: { ja: '熊本県', zh: '熊本县' },
+  Oita: { ja: '大分県', zh: '大分县' },
+  Miyazaki: { ja: '宮崎県', zh: '宫崎县' },
+  Kagoshima: { ja: '鹿児島県', zh: '鹿儿岛县' },
+  Okinawa: { ja: '沖縄県', zh: '冲绳县' },
+};
+
+/** 韩国 17 个一级行政区（geoBoundaries 英文名 → 韩文/中文/日文）。 */
+const KR_ADMIN1 = {
+  Seoul: { ko: '서울특별시', zh: '首尔特别市', ja: 'ソウル特別市' },
+  Busan: { ko: '부산광역시', zh: '釜山广域市', ja: '釜山広域市' },
+  Daegu: { ko: '대구광역시', zh: '大邱广域市', ja: '大邱広域市' },
+  Incheon: { ko: '인천광역시', zh: '仁川广域市', ja: '仁川広域市' },
+  Gwangju: { ko: '광주광역시', zh: '光州广域市', ja: '光州広域市' },
+  Daejeon: { ko: '대전광역시', zh: '大田广域市', ja: '大田広域市' },
+  Ulsan: { ko: '울산광역시', zh: '蔚山广域市', ja: '蔚山広域市' },
+  Sejong: { ko: '세종특별자치시', zh: '世宗特别自治市', ja: '世宗特別自治市' },
+  Gyeonggi: { ko: '경기도', zh: '京畿道', ja: '京畿道' },
+  Gangwon: { ko: '강원특별자치도', zh: '江原特别自治道', ja: '江原特別自治道' },
+  'North Chungcheong': { ko: '충청북도', zh: '忠清北道', ja: '忠清北道' },
+  'South Chungcheong': { ko: '충청남도', zh: '忠清南道', ja: '忠清南道' },
+  'North Jeolla': { ko: '전북특별자치도', zh: '全北特别自治道', ja: '全北特別自治道' },
+  'South Jeolla': { ko: '전라남도', zh: '全罗南道', ja: '全羅南道' },
+  'North Gyeongsang': { ko: '경상북도', zh: '庆尚北道', ja: '慶尚北道' },
+  'South Gyeongsang': { ko: '경상남도', zh: '庆尚南道', ja: '慶尚南道' },
+  Jeju: { ko: '제주특별자치도', zh: '济州特别自治道', ja: '済州特別自治道' },
+};
+
+/** 美国 50 州 + 哥伦比亚特区 + 属地中文名。 */
+const US_ADMIN1_ZH = {
+  Alabama: '亚拉巴马州', Alaska: '阿拉斯加州', Arizona: '亚利桑那州', Arkansas: '阿肯色州',
+  California: '加利福尼亚州', Colorado: '科罗拉多州', Connecticut: '康涅狄格州', Delaware: '特拉华州',
+  Florida: '佛罗里达州', Georgia: '佐治亚州', Hawaii: '夏威夷州', Idaho: '爱达荷州',
+  Illinois: '伊利诺伊州', Indiana: '印第安纳州', Iowa: '艾奥瓦州', Kansas: '堪萨斯州',
+  Kentucky: '肯塔基州', Louisiana: '路易斯安那州', Maine: '缅因州', Maryland: '马里兰州',
+  Massachusetts: '马萨诸塞州', Michigan: '密歇根州', Minnesota: '明尼苏达州', Mississippi: '密西西比州',
+  Missouri: '密苏里州', Montana: '蒙大拿州', Nebraska: '内布拉斯加州', Nevada: '内华达州',
+  'New Hampshire': '新罕布什尔州', 'New Jersey': '新泽西州', 'New Mexico': '新墨西哥州', 'New York': '纽约州',
+  'North Carolina': '北卡罗来纳州', 'North Dakota': '北达科他州', Ohio: '俄亥俄州', Oklahoma: '俄克拉何马州',
+  Oregon: '俄勒冈州', Pennsylvania: '宾夕法尼亚州', 'Rhode Island': '罗得岛州', 'South Carolina': '南卡罗来纳州',
+  'South Dakota': '南达科他州', Tennessee: '田纳西州', Texas: '得克萨斯州', Utah: '犹他州',
+  Vermont: '佛蒙特州', Virginia: '弗吉尼亚州', Washington: '华盛顿州', 'West Virginia': '西弗吉尼亚州',
+  Wisconsin: '威斯康星州', Wyoming: '怀俄明州', 'District of Columbia': '哥伦比亚特区', 'Puerto Rico': '波多黎各',
+  Guam: '关岛', 'American Samoa': '美属萨摩亚', 'United States Virgin Islands': '美属维尔京群岛',
+  'Commonwealth of the Northern Mariana Islands': '北马里亚纳群岛',
+};
+
+/** 美国 50 州 + 哥伦比亚特区 + 属地日文名。 */
+const US_ADMIN1_JA = {
+  Alabama: 'アラバマ州', Alaska: 'アラスカ州', Arizona: 'アリゾナ州', Arkansas: 'アーカンソー州',
+  California: 'カリフォルニア州', Colorado: 'コロラド州', Connecticut: 'コネチカット州', Delaware: 'デラウェア州',
+  Florida: 'フロリダ州', Georgia: 'ジョージア州', Hawaii: 'ハワイ州', Idaho: 'アイダホ州',
+  Illinois: 'イリノイ州', Indiana: 'インディアナ州', Iowa: 'アイオワ州', Kansas: 'カンザス州',
+  Kentucky: 'ケンタッキー州', Louisiana: 'ルイジアナ州', Maine: 'メイン州', Maryland: 'メリーランド州',
+  Massachusetts: 'マサチューセッツ州', Michigan: 'ミシガン州', Minnesota: 'ミネソタ州', Mississippi: 'ミシシッピ州',
+  Missouri: 'ミズーリ州', Montana: 'モンタナ州', Nebraska: 'ネブラスカ州', Nevada: 'ネバダ州',
+  'New Hampshire': 'ニューハンプシャー州', 'New Jersey': 'ニュージャージー州', 'New Mexico': 'ニューメキシコ州', 'New York': 'ニューヨーク州',
+  'North Carolina': 'ノースカロライナ州', 'North Dakota': 'ノースダコタ州', Ohio: 'オハイオ州', Oklahoma: 'オクラホマ州',
+  Oregon: 'オレゴン州', Pennsylvania: 'ペンシルベニア州', 'Rhode Island': 'ロードアイランド州', 'South Carolina': 'サウスカロライナ州',
+  'South Dakota': 'サウスダコタ州', Tennessee: 'テネシー州', Texas: 'テキサス州', Utah: 'ユタ州',
+  Vermont: 'バーモント州', Virginia: 'バージニア州', Washington: 'ワシントン州', 'West Virginia': 'ウェストバージニア州',
+  Wisconsin: 'ウィスコンシン州', Wyoming: 'ワイオミング州', 'District of Columbia': 'ワシントンD.C.', 'Puerto Rico': 'プエルトリコ',
+  Guam: 'グアム', 'American Samoa': 'アメリカ領サモア', 'United States Virgin Islands': 'アメリカ領ヴァージン諸島',
+  'Commonwealth of the Northern Mariana Islands': '北マリアナ諸島',
+};
+
+/**
+ * 中国 34 个省级行政区：geoBoundaries CHN ADM1 英文名 → 行政区划代码 / 中文名 / 英文简称 / 日文名。
+ * 港澳台按省级行政区收录（country = CN），不作为独立国家。
+ */
+const CN_PROVINCES = {
+  'Beijing Municipality': { code: '110000', zh: '北京市', en: 'Beijing', ja: '北京市' },
+  'Tianjin Municipality': { code: '120000', zh: '天津市', en: 'Tianjin', ja: '天津市' },
+  'Hebei Province': { code: '130000', zh: '河北省', en: 'Hebei', ja: '河北省' },
+  'Shanxi Province': { code: '140000', zh: '山西省', en: 'Shanxi', ja: '山西省' },
+  'Inner Mongolia Autonomous Region': { code: '150000', zh: '内蒙古自治区', en: 'Inner Mongolia', ja: '内モンゴル自治区' },
+  'Liaoning Province': { code: '210000', zh: '辽宁省', en: 'Liaoning', ja: '遼寧省' },
+  'Jilin Province': { code: '220000', zh: '吉林省', en: 'Jilin', ja: '吉林省' },
+  'Heilongjiang Province': { code: '230000', zh: '黑龙江省', en: 'Heilongjiang', ja: '黒竜江省' },
+  'Shanghai Municipality': { code: '310000', zh: '上海市', en: 'Shanghai', ja: '上海市' },
+  'Jiangsu Province': { code: '320000', zh: '江苏省', en: 'Jiangsu', ja: '江蘇省' },
+  'Zhejiang Province': { code: '330000', zh: '浙江省', en: 'Zhejiang', ja: '浙江省' },
+  'Anhui Province': { code: '340000', zh: '安徽省', en: 'Anhui', ja: '安徽省' },
+  'Fujian Province': { code: '350000', zh: '福建省', en: 'Fujian', ja: '福建省' },
+  'Jiangxi Province': { code: '360000', zh: '江西省', en: 'Jiangxi', ja: '江西省' },
+  'Shandong Province': { code: '370000', zh: '山东省', en: 'Shandong', ja: '山東省' },
+  'Henan Province': { code: '410000', zh: '河南省', en: 'Henan', ja: '河南省' },
+  'Hubei Province': { code: '420000', zh: '湖北省', en: 'Hubei', ja: '湖北省' },
+  'Hunan Province': { code: '430000', zh: '湖南省', en: 'Hunan', ja: '湖南省' },
+  'Guangdong Province': { code: '440000', zh: '广东省', en: 'Guangdong', ja: '広東省' },
+  'Guangxi Zhuang Autonomous Region': { code: '450000', zh: '广西壮族自治区', en: 'Guangxi', ja: '広西チワン族自治区' },
+  'Hainan Province': { code: '460000', zh: '海南省', en: 'Hainan', ja: '海南省' },
+  'Chongqing Municipality': { code: '500000', zh: '重庆市', en: 'Chongqing', ja: '重慶市' },
+  'Sichuan Province': { code: '510000', zh: '四川省', en: 'Sichuan', ja: '四川省' },
+  'Guizhou Province': { code: '520000', zh: '贵州省', en: 'Guizhou', ja: '貴州省' },
+  'Yunnan Province': { code: '530000', zh: '云南省', en: 'Yunnan', ja: '雲南省' },
+  'Tibet Autonomous Region': { code: '540000', zh: '西藏自治区', en: 'Tibet', ja: 'チベット自治区' },
+  'Shaanxi Province': { code: '610000', zh: '陕西省', en: 'Shaanxi', ja: '陝西省' },
+  'Gansu Province': { code: '620000', zh: '甘肃省', en: 'Gansu', ja: '甘粛省' },
+  'Qinghai Province': { code: '630000', zh: '青海省', en: 'Qinghai', ja: '青海省' },
+  'Ningxia Hui Autonomous Region': { code: '640000', zh: '宁夏回族自治区', en: 'Ningxia', ja: '寧夏回族自治区' },
+  'Xinjiang Uygur Autonomous Region': { code: '650000', zh: '新疆维吾尔自治区', en: 'Xinjiang', ja: '新疆ウイグル自治区' },
+  'Taiwan Province': { code: '710000', zh: '台湾省', en: 'Taiwan', ja: '台湾省' },
+  'Hong Kong Special Administrative Region': { code: '810000', zh: '香港特别行政区', en: 'Hong Kong', ja: '香港特別行政区' },
+  'Macau Special Administrative Region': { code: '820000', zh: '澳门特别行政区', en: 'Macau', ja: 'マカオ特別行政区' },
+  'Macao Special Administrative Region': { code: '820000', zh: '澳门特别行政区', en: 'Macau', ja: 'マカオ特別行政区' },
+  // geoBoundaries 源数据中的拼写/命名变体
+  'Guangzhou Province': { code: '440000', zh: '广东省', en: 'Guangdong', ja: '広東省' },
+  'Ningxia Ningxia Hui Autonomous Region': { code: '640000', zh: '宁夏回族自治区', en: 'Ningxia', ja: '寧夏回族自治区' },
+  'Xinjiang Uyghur Autonomous Region': { code: '650000', zh: '新疆维吾尔自治区', en: 'Xinjiang', ja: '新疆ウイグル自治区' },
+};
+
+/** 各分片的简化比例（mapshaper 保留顶点百分比）与网格粒度。 */
+const SIMPLIFY = {
+  'CN:admin1': { percent: 35, cell: 0.5 },
+  'CN:admin2': { percent: 25, cell: 0.25 },
+  'CN:admin3': { percent: 12, cell: 0.25 },
+  'JP:admin1': { percent: 35, cell: 0.5 },
+  'JP:admin2': { percent: 25, cell: 0.25 },
+  'KR:admin1': { percent: 40, cell: 0.5 },
+  'KR:admin2': { percent: 30, cell: 0.25 },
+  'US:admin1': { percent: 20, cell: 1 },
+  'US:admin2': { percent: 22, cell: 0.25 },
+  'EU:admin1': { percent: 60, cell: 0.5 },
+  'EU:admin2': { percent: 50, cell: 0.25 },
+  'EU:admin3': { percent: 5, cell: 0.25, coordScale: 1000 },
+  'GLOBAL:admin0': { percent: 35, cell: 2, coordScale: 10000 },
+  'GLOBAL:admin1': { percent: 5, cell: 1, coordScale: 1000 },
+};
+
+/** 源文件与许可元数据（构建清单写入 manifest.sources）。 */
+const SOURCES = [
+  {
+    id: 'geoboundaries',
+    name: 'geoBoundaries (gbOpen)',
+    url: 'https://www.geoboundaries.org/',
+    license: '逐国不同：CN ADM3 / JP = ODbL 1.0（OSM 派生）；KR ADM2 = CC BY 3.0；US = Public Domain (US Census)',
+    licenseUrl: 'https://www.geoboundaries.org/licenses/',
+    usedFor: 'CN 省/区县、JP 都道府县/市区町村、KR 市道/市郡区、US 州/县边界',
+    attribution: 'Boundaries from geoBoundaries (gbOpen), https://www.geoboundaries.org/',
+  },
+  {
+    id: 'gisco-nuts',
+    name: 'Eurostat GISCO NUTS 2021 (1:10M)',
+    url: 'https://gisco-services.ec.europa.eu/distribution/v2/nuts/',
+    license: 'CC BY 4.0 (Eurostat)',
+    licenseUrl: 'https://ec.europa.eu/eurostat/web/gisco/geodata/reference-data/administrative-units-statistical-units',
+    usedFor: 'EU 一级/二级行政区边界与名称',
+    attribution: '© European Union, 1995–2026. GISCO NUTS 2021, Eurostat',
+  },
+  {
+    id: 'gisco-lau',
+    name: 'Eurostat GISCO LAU 2021 (1:1M)',
+    url: 'https://gisco-services.ec.europa.eu/distribution/v2/lau/',
+    license: 'CC BY 4.0 (Eurostat)',
+    licenseUrl: 'https://ec.europa.eu/eurostat/web/gisco/geodata/reference-data/administrative-units-statistical-units/lau',
+    usedFor: 'EU 市镇（LAU）边界与名称',
+    attribution: '© European Union, 1995–2026. GISCO LAU 2021, Eurostat',
+  },
+  {
+    id: 'natural-earth',
+    name: 'Natural Earth (admin 0 – 10m, admin 1 – 10m)',
+    url: 'https://www.naturalearthdata.com/',
+    license: 'Public Domain',
+    licenseUrl: 'https://www.naturalearthdata.com/about/terms-of-use/',
+    usedFor: '全球国家级与一级行政区兜底边界、多语言国名',
+    attribution: 'Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com',
+  },
+  {
+    id: 'datav-reference',
+    name: '阿里云 DataV.GeoAtlas 行政区划参考表（名称/代码/层级参考 + 少量兜底多边形）',
+    url: 'https://geo.datav.aliyun.com/areas_v3/bound/',
+    license:
+      '未声明开放许可，仅作名称/代码对照参考；其 GCJ-02 参考多边形仅在构建期显式转换为 WGS-84 后，用于 CN 港澳分区（admin1/admin2）与 2 个无 ADM3 数据的不设区地级市兜底',
+    licenseUrl: '',
+    usedFor: 'CN 地级市/区县中文名、行政区划代码与归属关系；港澳分区及不设区地级市兜底多边形',
+    attribution: '行政区划名称、代码及港澳/不设区地级市兜底几何参考 DataV.GeoAtlas；其余几何来源为 geoBoundaries',
+  },
+];
+
+module.exports = {
+  EU27,
+  EU_LEVELS,
+  JP_PREFECTURES,
+  KR_ADMIN1,
+  US_ADMIN1_ZH,
+  US_ADMIN1_JA,
+  CN_PROVINCES,
+  SIMPLIFY,
+  SOURCES,
+};

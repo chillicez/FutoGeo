@@ -58,6 +58,7 @@ function handleMapContextMenu(event) {
   if (!map || !els.mapContextMenu) return;
   const original = event.originalEvent;
   original?.preventDefault?.();
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) return;
   if (state.photos.length === 0) return;
 
   const providerPoint = event.latlng || (original ? map.mouseEventToLatLng(original) : null);
@@ -560,9 +561,22 @@ function updateCopiedGpsUI() {
     els.copiedGpsBanner.hidden = true;
     return;
   }
+  const lat = copiedGps.latitude;
+  const lng = copiedGps.longitude;
   const alt = Number.isFinite(copiedGps.altitude) ? ` · 海拔 ${Number(copiedGps.altitude).toFixed(1)} m` : '';
-  els.copiedGpsText.textContent = `已复制 GPS：${formatContextCoords(copiedGps.latitude, copiedGps.longitude)}${alt}`;
+  const place = typeof getCachedReversePlace === 'function' ? getCachedReversePlace(lat, lng) : '';
+  const placeSuffix = place ? ` · ${place}` : '';
+  const text = `已复制 GPS：${formatContextCoords(lat, lng)}${alt}${placeSuffix}`;
+  els.copiedGpsText.textContent = text;
+  els.copiedGpsBanner.title = text;
   els.copiedGpsBanner.hidden = false;
+  if (!place && typeof requestReverseGeocodeOnce === 'function') {
+    requestReverseGeocodeOnce(lat, lng, () => {
+      if (copiedGps && copiedGps.latitude === lat && copiedGps.longitude === lng) {
+        updateCopiedGpsUI();
+      }
+    });
+  }
 }
 
 function hideFilmstripContextMenu() {

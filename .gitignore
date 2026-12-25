@@ -33,8 +33,12 @@ review.md
 todo.md
 migration.md
 review-*.md
+reverse.md
 
 # 日志与系统文件
 *.log
 .DS_Store
 Thumbs.db
+
+# 反查库原始数据缓存（构建期下载，不入库）
+.cache/

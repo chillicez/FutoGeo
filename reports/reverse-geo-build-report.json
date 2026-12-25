@@ -1,0 +1,621 @@
+{
+  "generatedAt": "2026-12-25T16:21:28.242Z",
+  "durationMs": 43234,
+  "only": [
+    "CN",
+    "JP",
+    "KR",
+    "US",
+    "EU",
+    "GLOBAL"
+  ],
+  "skipLau": false,
+  "stats": {
+    "countries": 31,
+    "shards": 72,
+    "features": 109610,
+    "bytes": 34429025,
+    "byCountry": {
+      "CN": {
+        "features": 3243,
+        "bytes": 3615846,
+        "levels": {
+          "admin1": 34,
+          "admin2": 359,
+          "admin3": 2850
+        }
+      },
+      "JP": {
+        "features": 1765,
+        "bytes": 1110016,
+        "levels": {
+          "admin1": 47,
+          "admin2": 1718
+        }
+      },
+      "KR": {
+        "features": 245,
+        "bytes": 120799,
+        "levels": {
+          "admin1": 17,
+          "admin2": 228
+        }
+      },
+      "US": {
+        "features": 3289,
+        "bytes": 2298743,
+        "levels": {
+          "admin1": 56,
+          "admin2": 3233
+        }
+      },
+      "AT": {
+        "features": 2104,
+        "bytes": 418597,
+        "levels": {
+          "admin1": 9,
+          "admin3": 2095
+        }
+      },
+      "BE": {
+        "features": 595,
+        "bytes": 124291,
+        "levels": {
+          "admin1": 3,
+          "admin2": 11,
+          "admin3": 581
+        }
+      },
+      "BG": {
+        "features": 293,
+        "bytes": 84266,
+        "levels": {
+          "admin1": 28,
+          "admin3": 265
+        }
+      },
+      "HR": {
+        "features": 577,
+        "bytes": 126159,
+        "levels": {
+          "admin1": 21,
+          "admin3": 556
+        }
+      },
+      "CY": {
+        "features": 616,
+        "bytes": 131333,
+        "levels": {
+          "admin1": 1,
+          "admin3": 615
+        }
+      },
+      "CZ": {
+        "features": 6271,
+        "bytes": 1207528,
+        "levels": {
+          "admin1": 14,
+          "admin3": 6257
+        }
+      },
+      "DK": {
+        "features": 104,
+        "bytes": 30393,
+        "levels": {
+          "admin1": 5,
+          "admin3": 99
+        }
+      },
+      "EE": {
+        "features": 84,
+        "bytes": 25428,
+        "levels": {
+          "admin1": 5,
+          "admin3": 79
+        }
+      },
+      "FI": {
+        "features": 329,
+        "bytes": 124013,
+        "levels": {
+          "admin1": 19,
+          "admin3": 310
+        }
+      },
+      "FR": {
+        "features": 35083,
+        "bytes": 6778721,
+        "levels": {
+          "admin1": 18,
+          "admin2": 101,
+          "admin3": 34964
+        }
+      },
+      "DE": {
+        "features": 11418,
+        "bytes": 2417460,
+        "levels": {
+          "admin1": 16,
+          "admin2": 401,
+          "admin3": 11001
+        }
+      },
+      "EL": {
+        "features": 6202,
+        "bytes": 1516511,
+        "levels": {
+          "admin1": 13,
+          "admin2": 52,
+          "admin3": 6137
+        }
+      },
+      "HU": {
+        "features": 3175,
+        "bytes": 618129,
+        "levels": {
+          "admin1": 20,
+          "admin3": 3155
+        }
+      },
+      "IE": {
+        "features": 177,
+        "bytes": 55119,
+        "levels": {
+          "admin1": 3,
+          "admin2": 8,
+          "admin3": 166
+        }
+      },
+      "IT": {
+        "features": 8030,
+        "bytes": 1644489,
+        "levels": {
+          "admin1": 21,
+          "admin2": 107,
+          "admin3": 7902
+        }
+      },
+      "LV": {
+        "features": 125,
+        "bytes": 36541,
+        "levels": {
+          "admin1": 6,
+          "admin3": 119
+        }
+      },
+      "LT": {
+        "features": 70,
+        "bytes": 25599,
+        "levels": {
+          "admin1": 10,
+          "admin3": 60
+        }
+      },
+      "LU": {
+        "features": 103,
+        "bytes": 19765,
+        "levels": {
+          "admin1": 1,
+          "admin3": 102
+        }
+      },
+      "MT": {
+        "features": 70,
+        "bytes": 13397,
+        "levels": {
+          "admin1": 2,
+          "admin3": 68
+        }
+      },
+      "NL": {
+        "features": 367,
+        "bytes": 82684,
+        "levels": {
+          "admin1": 12,
+          "admin3": 355
+        }
+      },
+      "PL": {
+        "features": 2494,
+        "bytes": 586631,
+        "levels": {
+          "admin1": 17,
+          "admin3": 2477
+        }
+      },
+      "PT": {
+        "features": 3099,
+        "bytes": 637334,
+        "levels": {
+          "admin1": 7,
+          "admin3": 3092
+        }
+      },
+      "RO": {
+        "features": 3223,
+        "bytes": 673979,
+        "levels": {
+          "admin1": 42,
+          "admin3": 3181
+        }
+      },
+      "SK": {
+        "features": 2935,
+        "bytes": 572716,
+        "levels": {
+          "admin1": 8,
+          "admin3": 2927
+        }
+      },
+      "SI": {
+        "features": 224,
+        "bytes": 47983,
+        "levels": {
+          "admin1": 12,
+          "admin3": 212
+        }
+      },
+      "ES": {
+        "features": 8207,
+        "bytes": 1718304,
+        "levels": {
+          "admin1": 19,
+          "admin2": 59,
+          "admin3": 8129
+        }
+      },
+      "SE": {
+        "features": 311,
+        "bytes": 128832,
+        "levels": {
+          "admin1": 21,
+          "admin3": 290
+        }
+      },
+      "GLOBAL:countries": {
+        "features": 239,
+        "bytes": 2260820
+      },
+      "GLOBAL:admin1": {
+        "features": 4543,
+        "bytes": 5176599
+      }
+    }
+  },
+  "totalBytes": 34546714,
+  "manifestBytes": 117689,
+  "details": {
+    "CN": {
+      "admin1": 34,
+      "admin1FromDissolve": 31,
+      "admin1Fallback": [
+        "710000"
+      ],
+      "admin2": 359,
+      "admin3": 2850,
+      "hkMoAdmin2": 26,
+      "fallbackAdmin2": 4,
+      "nearestMatchedA3": 7,
+      "unmatchedA3": 0,
+      "renamedDupA3": 43,
+      "unmatchedA3Sample": []
+    },
+    "JP": {
+      "admin1": 47,
+      "admin2": 1718,
+      "orphanAdmin2": 0,
+      "unnamedAdmin2": 24
+    },
+    "KR": {
+      "admin1": 17,
+      "admin2": 228,
+      "orphanAdmin2": 0,
+      "unnamedAdmin2": 0
+    },
+    "US": {
+      "admin1": 56,
+      "admin2": 3233,
+      "orphanAdmin2": 0,
+      "unnamedAdmin2": 0
+    },
+    "EU": {
+      "AT": {
+        "admin1": 9,
+        "admin2": 0,
+        "admin3": 2095,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "BE": {
+        "admin1": 3,
+        "admin2": 11,
+        "admin3": 581,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS1",
+          "admin2": "NUTS2",
+          "admin3": "LAU"
+        }
+      },
+      "BG": {
+        "admin1": 28,
+        "admin2": 0,
+        "admin3": 265,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "HR": {
+        "admin1": 21,
+        "admin2": 0,
+        "admin3": 556,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "CY": {
+        "admin1": 1,
+        "admin2": 0,
+        "admin3": 615,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "CZ": {
+        "admin1": 14,
+        "admin2": 0,
+        "admin3": 6258,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "DK": {
+        "admin1": 5,
+        "admin2": 0,
+        "admin3": 99,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "EE": {
+        "admin1": 5,
+        "admin2": 0,
+        "admin3": 79,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "FI": {
+        "admin1": 19,
+        "admin2": 0,
+        "admin3": 310,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "FR": {
+        "admin1": 18,
+        "admin2": 101,
+        "admin3": 34966,
+        "lauOrphan": 1,
+        "levels": {
+          "admin1": "NUTS1+FRY",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "DE": {
+        "admin1": 16,
+        "admin2": 401,
+        "admin3": 11001,
+        "lauOrphan": 1,
+        "levels": {
+          "admin1": "NUTS1",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "EL": {
+        "admin1": 13,
+        "admin2": 52,
+        "admin3": 6137,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "HU": {
+        "admin1": 20,
+        "admin2": 0,
+        "admin3": 3155,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "IE": {
+        "admin1": 3,
+        "admin2": 8,
+        "admin3": 166,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "IT": {
+        "admin1": 21,
+        "admin2": 107,
+        "admin3": 7903,
+        "lauOrphan": 2,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "LV": {
+        "admin1": 6,
+        "admin2": 0,
+        "admin3": 119,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "LT": {
+        "admin1": 10,
+        "admin2": 0,
+        "admin3": 60,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "LU": {
+        "admin1": 1,
+        "admin2": 0,
+        "admin3": 102,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "MT": {
+        "admin1": 2,
+        "admin2": 0,
+        "admin3": 68,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "NL": {
+        "admin1": 12,
+        "admin2": 0,
+        "admin3": 355,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "PL": {
+        "admin1": 17,
+        "admin2": 0,
+        "admin3": 2477,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "PT": {
+        "admin1": 7,
+        "admin2": 0,
+        "admin3": 3092,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "RO": {
+        "admin1": 42,
+        "admin2": 0,
+        "admin3": 3181,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "SK": {
+        "admin1": 8,
+        "admin2": 0,
+        "admin3": 2927,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "SI": {
+        "admin1": 12,
+        "admin2": 0,
+        "admin3": 212,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      },
+      "ES": {
+        "admin1": 19,
+        "admin2": 59,
+        "admin3": 8131,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS2",
+          "admin2": "NUTS3",
+          "admin3": "LAU"
+        }
+      },
+      "SE": {
+        "admin1": 21,
+        "admin2": 0,
+        "admin3": 290,
+        "lauOrphan": 0,
+        "levels": {
+          "admin1": "NUTS3",
+          "admin2": null,
+          "admin3": "LAU"
+        }
+      }
+    }
+  }
+}

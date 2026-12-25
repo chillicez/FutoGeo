@@ -68,3 +68,22 @@ CC BY-SA 4.0 许可证全文：https://creativecommons.org/licenses/by-sa/4.0/
 - 数据为静态文件，随应用打包分发时请保持 `data/gazetteer.json` 与 `data/SOURCES.md`、`data/GAZETTEER_FORMAT.md` 同目录。
 - 更新数据后应重新校验：JSON 可解析、ID 唯一、坐标范围合法、无 `(0,0)`、`crs` 合法、无 `bd09/baidu`。
 - 如需替换数据源或改变许可，应同步更新本文件与 `gazetteer.json` 顶层的 `sources` 数组。
+
+## 6. 离线反查行政区数据库（`data/reverse/`）
+
+`data/reverse/` 为坐标反查（逆地理编码）行政区库，仅用于把照片 GPS 解析为行政区名称（照片位置显示），不用于边界渲染或绘制领土/边界范围。与 `data/gazetteer.json`（地点搜索）相互独立，来源、格式与许可见 `scripts/reverse-geo/README.md` 与 `data/reverse/manifest.json` 的 `sources` / `sourceFiles`。
+
+| 来源 | 许可 | 用途 |
+| --- | --- | --- |
+| geoBoundaries gbOpen（CN ADM1/ADM3、JP/KR/US ADM1/ADM2） | 逐国不同：CN/JP ODbL 1.0、KR CC BY 3.0、US Public Domain (US Census) | 中国省/地级/区县（省与地级由 ADM3 融合）、日本都道府县/市区町村、韩国市道/市郡区、美国州/县 |
+| Eurostat GISCO NUTS 2021 1:10M | CC BY 4.0 | EU 一级/二级行政区 |
+| Eurostat GISCO LAU 2021 1:1M | CC BY 4.0 | EU 27 国市镇（LAU） |
+| Natural Earth 1:10m admin 0 / admin 1 | Public Domain | 其余全球区域国家与一级行政区兜底、多语言国名 |
+| 阿里云 DataV.GeoAtlas | 未声明开放许可 | 中国地级市/区县名称、代码、归属参考；其 GCJ-02 参考多边形仅构建期转换为 WGS-84 后用于港澳分区与 2 个不设区地级市兜底 |
+
+约定：
+
+1. 库内坐标统一 WGS-84；GCJ-02 仅在构建期（DataV 参考）或查询 `crs:'gcj02'` 时显式转换；严禁收录/标记 BD-09（`bd09`/`baidu`），校验器强制拒绝。
+2. 港澳台归并为中国（`CN`）省级要素；全球国家层不输出 `HK`/`MO`/`TW` 独立国家。
+3. 产物不用于边界渲染；`manifest.json` 记录 `generatedAt`、各来源 `license`/`attribution` 与每个源文件的 SHA-256。
+4. 正式分发前建议复核 DataV 参考数据的许可，或将港澳/不设区地级市兜底多边形替换为明确开放许可的数据源。

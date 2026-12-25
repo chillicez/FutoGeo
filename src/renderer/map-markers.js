@@ -122,6 +122,7 @@ function handleGroupMarkerClick(key) {
 /** 根据当前临时赋值同步所有分组 Marker：新增、移动、更新颜色 / 高亮 / 提示，并移除已无赋值的坐标。 */
 function syncGroupMarkers() {
   if (!map) return;
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) return;
   const groups = getTempGpsGroups();
   const currentKey = getCurrentTempGroupKey();
 
@@ -301,6 +302,7 @@ function describeSelectionTooltip(cluster) {
  */
 function syncSelectionMarkers() {
   if (!map) return;
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) return;
   const selectedGps = getSelectedGpsItems();
   if (selectedGps.length <= 1) {
     clearSelectionMarkers();
@@ -556,8 +558,12 @@ function applyProvider(providerId, layerType = mapLayerType, { save = true } = {
     if (gps) activeMarker.setLatLng(toProviderLatLng(mapProvider, gps.latitude, gps.longitude));
   }
   // 切换地图接口（如 WGS-84 ↔ GCJ-02）后，同步重算所有临时坐标分组 Marker 与多选 Marker 的位置。
-  syncGroupMarkers();
-  syncSelectionMarkers();
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    renderTrackPreviewOnMap({ fitView: false });
+  } else {
+    syncGroupMarkers();
+    syncSelectionMarkers();
+  }
   if (searchMarker && searchResultGps) {
     searchMarker.setLatLng(toProviderLatLng(mapProvider, searchResultGps.latitude, searchResultGps.longitude));
   }
@@ -567,6 +573,10 @@ function applyProvider(providerId, layerType = mapLayerType, { save = true } = {
 
 function resetMapView() {
   if (!map) return;
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    renderTrackPreviewOnMap({ fitView: true });
+    return;
+  }
   userFocusedMap = true;
   const photo = state.photos[state.selectedIndex];
   const gps = getPhotoGps(photo);
@@ -600,7 +610,11 @@ function bindMapEvents() {
   if (!map) return;
   map.on('zoomend', () => {
     updateZoomUI();
-    syncSelectionMarkers();
+    if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+      syncTrackPreviewMarkersOnly();
+    } else {
+      syncSelectionMarkers();
+    }
     scheduleSaveMapState();
   });
   map.on('moveend', () => scheduleSaveMapState());

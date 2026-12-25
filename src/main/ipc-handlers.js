@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, Menu, dialog, shell } = require('electron');
+const { app, Menu, dialog, shell, clipboard } = require('electron');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
@@ -27,6 +27,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     netServices,
     explorerService,
     gazetteerService,
+    reverseGeoService,
     menuWindow,
   } = ctx;
 
@@ -373,6 +374,9 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     if (payload.previewRatio !== undefined) {
       settings.layout.previewRatio = settingsStore.clampSetting(payload.previewRatio, 0.15, 0.85, settings.layout.previewRatio);
     }
+    if (payload.exifLabelRatio !== undefined) {
+      settings.layout.exifLabelRatio = settingsStore.clampSetting(payload.exifLabelRatio, 0.18, 0.65, settings.layout.exifLabelRatio ?? 0.33);
+    }
     if (payload.filmstripHeight !== undefined) {
       settings.layout.filmstripHeight = Math.round(
         settingsStore.clampSetting(payload.filmstripHeight, 132, 560, settings.layout.filmstripHeight)
@@ -472,9 +476,12 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     if (general.cacheDir !== previousCacheDir) {
       previewCache.resetLoadedRoot();
     }
-    settingsStore.persistSettings();
+    await settingsStore.persistSettingsAsync();
     settingsStore.applyProxySettings();
     previewCache.enforceCacheLimitSync();
+    if (!settings.mapServices.reverseGeocode?.enabled || !settings.mapServices.reverseGeocode?.useLocalDb) {
+      reverseGeoService?.releaseOfflineIndex?.();
+    }
     const paths = {
       defaultUserData: settingsStore.BOOT_USER_DATA,
       userData: settingsStore.BOOT_USER_DATA,
@@ -573,6 +580,17 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     if (!/^https?:\/\//i.test(raw)) return { ok: false, error: '仅支持打开 http/https 链接' };
     try {
       await shell.openExternal(raw);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: getErrorMessage(error) };
+    }
+  });
+
+  ipcMain.handle('clipboard:write-text', (_event, payload) => {
+    const text = typeof payload?.text === 'string' ? payload.text.slice(0, 512) : '';
+    if (!text) return { ok: false };
+    try {
+      clipboard.writeText(text);
       return { ok: true };
     } catch (error) {
       return { ok: false, error: getErrorMessage(error) };
@@ -693,6 +711,24 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     const elevation = await netServices.resolveElevation(latitude, longitude);
     if (elevation === null) return { ok: false };
     return { ok: true, elevation: Math.round(elevation * 10) / 10 };
+  });
+
+  ipcMain.handle('geo:reverse-geocode', async (_event, payload) => {
+    if (!reverseGeoService) return { ok: false, display: '' };
+    const latitude = toFiniteNumberOrNull(payload?.latitude);
+    const longitude = toFiniteNumberOrNull(payload?.longitude);
+    if (latitude === null || longitude === null) return { ok: false, display: '' };
+    return reverseGeoService.reverseGeocode(latitude, longitude, {
+      allowRemote: payload?.allowRemote !== false,
+    });
+  });
+
+  ipcMain.handle('geo:reverse-geocode-batch', async (_event, payload) => {
+    if (!reverseGeoService) return { ok: false, results: {}, pending: [] };
+    const points = Array.isArray(payload?.points) ? payload.points : [];
+    return reverseGeoService.reverseGeocodeBatch(points, {
+      allowRemote: Boolean(payload?.allowRemote),
+    });
   });
 
   ipcMain.handle('edit:set-state', (_event, payload) => {

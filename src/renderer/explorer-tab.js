@@ -18,6 +18,9 @@ const explorerState = {
 };
 
 function setLeftBottomTab(tab, { persist = false } = {}) {
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive() && tab === 'explorer') {
+    return;
+  }
   const next = tab === 'explorer' ? 'explorer' : 'exif';
   leftBottomTab = next;
   const isExif = next === 'exif';

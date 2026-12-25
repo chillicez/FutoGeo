@@ -92,6 +92,10 @@ function bindEvents() {
   els.leftHeightResizer.addEventListener('dblclick', () => {
     if (!state.layoutLocked) applyPreviewRatio(PREVIEW_RATIO_DEFAULT);
   });
+  els.exifColResizer?.addEventListener('pointerdown', startExifColResize);
+  els.exifColResizer?.addEventListener('dblclick', () => {
+    if (!state.layoutLocked) applyExifLabelRatio(EXIF_LABEL_RATIO_DEFAULT);
+  });
   els.leftHeightResizer.addEventListener('keydown', (event) => {
     if (state.layoutLocked) return;
     let nextRatio = null;
@@ -223,6 +227,7 @@ function bindEvents() {
     const thumb = event.target.closest('.thumb');
     if (!thumb || state.photos.length === 0) return;
     event.preventDefault();
+    if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) return;
     const index = Number(thumb.dataset.index);
     if (Number.isInteger(index) && !state.selectedIndices.has(index)) {
       selectPhoto(index, { scrollThumb: false, animatePreview: true });
@@ -232,6 +237,7 @@ function bindEvents() {
   els.filmCtxCopyGps?.addEventListener('click', copySelectedGps);
   els.filmCtxPasteGps?.addEventListener('click', pasteGpsToSelected);
   els.filmCtxCancelCopyGps?.addEventListener('click', cancelCopiedGps);
+  els.copiedGpsClose?.addEventListener('click', cancelCopiedGps);
   els.filmCtxImportTrack?.addEventListener('click', () => {
     hideFilmstripContextMenu();
     void handleImportTrackForSelection();
@@ -239,7 +245,10 @@ function bindEvents() {
 
   els.trackMatchClose?.addEventListener('click', closeTrackMatchDialog);
   els.trackMatchCancel?.addEventListener('click', closeTrackMatchDialog);
+  els.trackMatchMapPreviewBtn?.addEventListener('click', enterTrackMapPreview);
   els.trackMatchApply?.addEventListener('click', confirmApplyTrackMatch);
+  els.trackPreviewBackBtn?.addEventListener('click', returnFromTrackMapPreviewToDialog);
+  els.trackPreviewApplyBtn?.addEventListener('click', confirmApplyTrackMatch);
   els.trackMatchOverlay?.addEventListener('click', (event) => {
     if (event.target === els.trackMatchOverlay) closeTrackMatchDialog();
   });
@@ -380,6 +389,25 @@ function bindEvents() {
       return;
     }
 
+    if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        returnFromTrackMapPreviewToDialog();
+        return;
+      }
+      // 轨迹地图预览态下仅允许左右方向键在参与照片间切换，锁死编辑与打开/保存快捷键。
+      if (!event.altKey && !event.ctrlKey && !event.metaKey && !els.leafletMap?.contains(document.activeElement)) {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          stepPhotoInTrackMapPreview(-1);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          stepPhotoInTrackMapPreview(1);
+        }
+      }
+      return;
+    }
+
     if (event.key === 'Escape' && (!els.settingsOverlay || els.settingsOverlay.hidden) && (!els.gpsInputOverlay || els.gpsInputOverlay.hidden) && (!els.trackMatchOverlay || els.trackMatchOverlay.hidden) && state.selectedIndices.size > 0) {
       event.preventDefault();
       deselectAllPhotos();
@@ -469,20 +497,21 @@ function bindEvents() {
 
   // 原生菜单事件。
   if (api) {
-    const unsubscribeSettings = api.onMenuSettings?.(() => openSettings());
-    const unsubscribeOpen = api.onMenuOpenFolder(() => handleOpenFolder());
-    const unsubscribeClose = api.onMenuCloseFolder?.(() => handleCloseFolder());
-    const unsubscribeRefresh = api.onMenuRefreshFolder?.(() => handleRefreshFolder());
-    const unsubscribeSave = api.onMenuSaveGps(() => handleSaveGps());
+    const notInTrackPreview = () => !(typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive());
+    const unsubscribeSettings = api.onMenuSettings?.(() => { if (notInTrackPreview()) openSettings(); });
+    const unsubscribeOpen = api.onMenuOpenFolder(() => { if (notInTrackPreview()) handleOpenFolder(); });
+    const unsubscribeClose = api.onMenuCloseFolder?.(() => { if (notInTrackPreview()) handleCloseFolder(); });
+    const unsubscribeRefresh = api.onMenuRefreshFolder?.(() => { if (notInTrackPreview()) handleRefreshFolder(); });
+    const unsubscribeSave = api.onMenuSaveGps(() => { if (notInTrackPreview()) handleSaveGps(); });
     const unsubscribeLock = api.onMenuLockLayout?.((locked) => setLayoutLocked(locked, { announce: true }));
-    const unsubscribeUndo = api.onMenuUndo?.(() => undoGps());
-    const unsubscribeRedo = api.onMenuRedo?.(() => redoGps());
-    const unsubscribeCopyGps = api.onMenuCopyGps?.(() => copySelectedGps());
-    const unsubscribePasteGps = api.onMenuPasteGps?.(() => pasteGpsToSelected());
-    const unsubscribeCancelCopyGps = api.onMenuCancelCopyGps?.(() => cancelCopiedGps());
-    const unsubscribeInputGps = api.onMenuInputGps?.(() => openGpsInputDialog());
-    const unsubscribeImportTrack = api.onMenuImportTrack?.(() => { void handleImportTrackForSelection(); });
-    const unsubscribeClearGps = api.onMenuClearGps?.(() => { void clearSelectedGps(); });
+    const unsubscribeUndo = api.onMenuUndo?.(() => { if (notInTrackPreview()) undoGps(); });
+    const unsubscribeRedo = api.onMenuRedo?.(() => { if (notInTrackPreview()) redoGps(); });
+    const unsubscribeCopyGps = api.onMenuCopyGps?.(() => { if (notInTrackPreview()) copySelectedGps(); });
+    const unsubscribePasteGps = api.onMenuPasteGps?.(() => { if (notInTrackPreview()) pasteGpsToSelected(); });
+    const unsubscribeCancelCopyGps = api.onMenuCancelCopyGps?.(() => { if (notInTrackPreview()) cancelCopiedGps(); });
+    const unsubscribeInputGps = api.onMenuInputGps?.(() => { if (notInTrackPreview()) openGpsInputDialog(); });
+    const unsubscribeImportTrack = api.onMenuImportTrack?.(() => { if (notInTrackPreview()) void handleImportTrackForSelection(); });
+    const unsubscribeClearGps = api.onMenuClearGps?.(() => { if (notInTrackPreview()) void clearSelectedGps(); });
     const unsubscribeSaveProgress = api.onGpsSaveProgress?.((payload) => showSaveProgress(payload));
     const unsubscribeFolderLoad = api.onFolderLoadStart?.((payload) => showFolderLoading(payload));
     const unsubscribeFolderProgress = api.onFolderLoadProgress?.((payload) => updateFolderLoadingProgress(payload));
@@ -587,10 +616,14 @@ async function init() {
   const initialPreviewRatio = Number.isFinite(savedLayout?.previewRatio)
     ? savedLayout.previewRatio
     : PREVIEW_RATIO_DEFAULT;
+  const initialExifLabelRatio = Number.isFinite(savedLayout?.exifLabelRatio)
+    ? savedLayout.exifLabelRatio
+    : EXIF_LABEL_RATIO_DEFAULT;
 
   applyFilmstripHeight(initialFilmstripHeight);
   applyLeftRatio(initialLeftRatio);
   applyPreviewRatio(initialPreviewRatio);
+  applyExifLabelRatio(initialExifLabelRatio);
   applyLayoutLock(Boolean(savedLayout?.locked));
   layoutStateReady = true;
 

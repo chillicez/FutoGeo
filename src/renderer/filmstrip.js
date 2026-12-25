@@ -92,15 +92,21 @@ function updateThumbElementContent(button, index, photo) {
   const isLoading = photo.loadStatus === 'loading';
   const active = index === state.selectedIndex;
   const selected = state.selectedIndices.has(index);
+  const trackDisabled =
+    typeof isTrackMapPreviewActive === 'function' &&
+    isTrackMapPreviewActive() &&
+    !isPhotoInTrackPreview(index);
 
   button.dataset.index = String(index);
   button.classList.add('thumb');
   button.classList.toggle('is-local', Boolean(photo.isLocal));
   button.classList.toggle('is-loading', isLoading);
   button.classList.toggle('has-cached-thumb', isLoading && Boolean(photo.thumbnailSrc));
-  button.classList.toggle('is-active', active);
-  button.classList.toggle('is-selected', selected);
-  button.setAttribute('aria-selected', selected ? 'true' : 'false');
+  button.classList.toggle('is-track-disabled', trackDisabled);
+  button.disabled = trackDisabled;
+  button.classList.toggle('is-active', active && !trackDisabled);
+  button.classList.toggle('is-selected', selected && !trackDisabled);
+  button.setAttribute('aria-selected', selected && !trackDisabled ? 'true' : 'false');
 
   const placeLabel = loc ? `，${loc.name}` : gps ? '，含 GPS 信息' : '';
   button.setAttribute('aria-label', `第 ${index + 1} 张：${photo.title}${placeLabel}`);
@@ -379,14 +385,15 @@ const filmstripSort = {
 const { compareFileNameNatural, getPhotoTakenTimeMs, comparePhotosBySort, remapStateAfterReorder } = window.FutoPhotoSorter;
 
 function syncFilmstripSortUI() {
+  const locked = busy.save || (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive());
   if (els.stripSortBy) {
     els.stripSortBy.value = filmstripSort.sortBy;
-    els.stripSortBy.disabled = busy.save;
+    els.stripSortBy.disabled = locked;
   }
   if (els.stripSortOrderBtn) {
     const isDesc = filmstripSort.sortOrder === 'desc';
     els.stripSortOrderBtn.dataset.order = filmstripSort.sortOrder;
-    els.stripSortOrderBtn.disabled = busy.save;
+    els.stripSortOrderBtn.disabled = locked;
     els.stripSortOrderBtn.title = isDesc ? '当前降序，点击切换为升序' : '当前升序，点击切换为降序';
     if (els.stripSortArrow) els.stripSortArrow.textContent = isDesc ? '↓' : '↑';
     if (els.stripSortOrderText) els.stripSortOrderText.textContent = isDesc ? '降序' : '升序';
@@ -426,7 +433,7 @@ function sortPhotosInPlace({ scrollSelected = true } = {}) {
 }
 
 function applyFilmstripSortChange(nextSortBy, nextSortOrder) {
-  if (busy.save) return;
+  if (busy.save || (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive())) return;
   const sortBy = ['takenAt', 'name', 'hasGps'].includes(nextSortBy) ? nextSortBy : filmstripSort.sortBy;
   const sortOrder = nextSortOrder === 'desc' ? 'desc' : 'asc';
   filmstripSort.sortBy = sortBy;

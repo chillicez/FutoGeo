@@ -6,11 +6,14 @@
 
 function updateActionState() {
   const tempCount = state.photos.filter((photo) => hasValidGps(photo?.tempGps)).length;
+  const inTrackPreview = typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive();
 
-  els.openFolderBtn.disabled = busy.open || busy.save;
-  els.saveGpsBtn.disabled = busy.open || busy.save || folderProgressiveLoading || tempCount === 0;
+  els.openFolderBtn.disabled = busy.open || busy.save || inTrackPreview;
+  els.saveGpsBtn.disabled = busy.open || busy.save || folderProgressiveLoading || inTrackPreview || tempCount === 0;
   syncFilmstripSortUI();
-  if (busy.save) {
+  if (inTrackPreview) {
+    els.saveGpsBtn.title = '正在地图预览轨迹，请先点击顶部「应用」或「返回」';
+  } else if (busy.save) {
     els.saveGpsBtn.title = '正在保存 GPS…';
   } else if (folderProgressiveLoading) {
     els.saveGpsBtn.title = '正在后台读取照片信息，完成后可保存 GPS';
@@ -34,10 +37,7 @@ function applyModeUI() {
   document.body.classList.toggle('is-local', isLocal);
   document.body.classList.toggle('is-empty', isEmpty);
   els.albumName.textContent = state.albumName;
-
-  els.dataBadge.classList.toggle('badge-demo', !isLocal && !isEmpty);
-  els.dataBadge.classList.toggle('badge-local', isLocal);
-  els.dataBadgeText.textContent = isEmpty ? '未打开文件夹' : isLocal ? '本地图片' : '演示数据';
+  if (els.mapChip) els.mapChip.hidden = isEmpty;
 
   if (els.previewEmpty) els.previewEmpty.hidden = !isEmpty;
   if (els.exifEmpty) els.exifEmpty.hidden = !isEmpty;
@@ -49,15 +49,26 @@ function applyModeUI() {
 }
 
 function buildExifRows(photo) {
+  const trackPreview =
+    typeof getTrackPreviewGpsForPhoto === 'function' ? getTrackPreviewGpsForPhoto(photo) : null;
   const gpsState = getPhotoGpsState(photo);
-  const gps = gpsState.gps;
+  const gps = trackPreview ? trackPreview.gps : gpsState.gps;
+  const suffix = trackPreview
+    ? `（${trackPreview.label}）`
+    : gpsState.isTemp
+      ? '（临时）'
+      : '';
+  const place =
+    gps && typeof getCachedReversePlace === 'function' ? getCachedReversePlace(gps.latitude, gps.longitude) : '';
   const gpsText = gps
-    ? `${formatCoord(gps.latitude, 'N', 'S')}, ${formatCoord(gps.longitude, 'E', 'W')}${gpsState.isTemp ? '（临时）' : ''}`
-    : photo.isLocal
-      ? '无 GPS 信息'
-      : '—';
+    ? `${formatCoord(gps.latitude, 'N', 'S')}, ${formatCoord(gps.longitude, 'E', 'W')}${suffix}`
+    : trackPreview
+      ? trackPreview.label || '无匹配坐标'
+      : photo.isLocal
+        ? '无 GPS 信息'
+        : '—';
   const altitudeText =
-    gps && Number.isFinite(gps.altitude) ? `${Number(gps.altitude).toFixed(1)} m${gpsState.isTemp ? '（临时）' : ''}` : '—';
+    gps && Number.isFinite(gps.altitude) ? `${Number(gps.altitude).toFixed(1)} m${suffix}` : '—';
 
   return [
     ['文件名', photo.fileName || '—', 'is-mono'],
@@ -69,22 +80,38 @@ function buildExifRows(photo) {
     ['ISO', photo.iso || '—', 'is-mono'],
     ['焦距', photo.focal || '—', 'is-mono'],
     ['尺寸与大小', `${photo.dimensions || '—'} · ${photo.fileSize || '—'}`, 'is-mono'],
-    ['经纬度', gpsText, 'is-mono'],
+    ['经纬度', gpsText, 'is-mono', place || ''],
     ['海拔', altitudeText, 'is-mono'],
   ];
 }
 
+function renderSpotCoordsWithPlace(el, coordText, place) {
+  if (!el) return;
+  if (!place) {
+    el.textContent = coordText;
+    return;
+  }
+  const line1 = document.createTextNode(coordText);
+  const line2 = document.createElement('span');
+  line2.className = 'coord-place-line';
+  line2.textContent = place;
+  el.replaceChildren(line1, line2);
+}
+
 function renderExif(photo) {
   const rows = buildExifRows(photo);
+  const trackPreview =
+    typeof getTrackPreviewGpsForPhoto === 'function' ? getTrackPreviewGpsForPhoto(photo) : null;
   const gpsState = getPhotoGpsState(photo);
-  const hasGps = Boolean(gpsState.gps);
+  const hasGps = trackPreview ? Boolean(trackPreview.gps) : Boolean(gpsState.gps);
+  const isTempLike = trackPreview ? Boolean(trackPreview.gps) : gpsState.isTemp;
   const fragment = document.createDocumentFragment();
 
-  rows.forEach(([label, value, valueClass], index) => {
+  rows.forEach(([label, value, valueClass, subLine], index) => {
     const tr = document.createElement('tr');
     if (hasGps && index === 9) {
-      tr.className = gpsState.isTemp ? 'is-gps is-gps-temp' : 'is-gps';
-    } else if (gpsState.isTemp && index === 10) {
+      tr.className = isTempLike ? 'is-gps is-gps-temp' : 'is-gps';
+    } else if (isTempLike && index === 10) {
       tr.className = 'is-gps-temp';
     }
 
@@ -93,8 +120,18 @@ function renderExif(photo) {
 
     const valueCell = document.createElement('td');
     if (valueClass) valueCell.className = valueClass;
-    valueCell.textContent = value;
-    valueCell.title = value;
+    if (subLine) {
+      valueCell.classList.add('has-multiline');
+      const mainText = document.createTextNode(value);
+      const placeSpan = document.createElement('span');
+      placeSpan.className = 'exif-place-line';
+      placeSpan.textContent = subLine;
+      valueCell.append(mainText, placeSpan);
+      valueCell.title = `${value}\n${subLine}`;
+    } else {
+      valueCell.textContent = value;
+      valueCell.title = value;
+    }
 
     tr.append(labelCell, valueCell);
     fragment.append(tr);
@@ -130,8 +167,36 @@ function updateMapHeaderCoordChip() {
     return;
   }
   headerTargetGps = { latitude: Number(ref.latitude), longitude: Number(ref.longitude) };
-  els.mapHeaderCoords.textContent = `${formatCoord(ref.latitude, 'N', 'S')} · ${formatCoord(ref.longitude, 'E', 'W')}`;
+  const place = typeof getCachedReversePlace === 'function' ? getCachedReversePlace(ref.latitude, ref.longitude) : '';
+  const coordStr = `${formatCoord(ref.latitude, 'N', 'S')} · ${formatCoord(ref.longitude, 'E', 'W')}`;
+  els.mapHeaderCoords.textContent = place ? `${coordStr} · ${place}` : coordStr;
   els.mapCoordChip.hidden = false;
+}
+
+function refreshActivePhotoSpotlightPlace() {
+  const photo = state.photos[state.selectedIndex];
+  if (!photo) return;
+  const gpsState = getPhotoGpsState(photo);
+  const gps = gpsState.gps;
+  if (!gps) return;
+  const lat = formatCoord(gps.latitude, 'N', 'S');
+  const lng = formatCoord(gps.longitude, 'E', 'W');
+  const place = typeof getCachedReversePlace === 'function' ? getCachedReversePlace(gps.latitude, gps.longitude) : '';
+  if (els.mapSpotCoords) {
+    renderSpotCoordsWithPlace(els.mapSpotCoords, `${lat}, ${lng}`, place);
+  }
+  if (!place && typeof requestActivePhotoReverseGeocode === 'function') {
+    const reqLat = gps.latitude;
+    const reqLng = gps.longitude;
+    requestActivePhotoReverseGeocode(reqLat, reqLng, () => {
+      const curr = state.photos[state.selectedIndex];
+      const currGps = curr ? getPhotoGpsState(curr).gps : null;
+      if (!currGps || currGps.latitude !== reqLat || currGps.longitude !== reqLng) return;
+      renderExif(curr);
+      updateMapHeaderCoordChip();
+      refreshActivePhotoSpotlightPlace();
+    });
+  }
 }
 
 function loadSearchHistory() {
@@ -220,17 +285,37 @@ function selectSearchResult(item) {
   }
 
   if (els.searchCoordChip && els.searchHeaderCoords) {
-    const placeName = searchResultGps.name ? `${searchResultGps.name} · ` : '';
-    const text = `搜索：${placeName}${formatCoord(searchResultGps.latitude, 'N', 'S')} · ${formatCoord(searchResultGps.longitude, 'E', 'W')}`;
-    els.searchHeaderCoords.textContent = text;
-    els.searchCoordChip.title = text;
-    els.searchCoordChip.hidden = false;
+    updateSearchCoordChipUI();
   }
 
   const zoom = Math.max(map.getZoom(), Math.min(mapProvider.maxZoom, 13));
   if (prefersReducedMotion()) map.setView(latlng, zoom, { animate: false });
   else map.flyTo(latlng, zoom, { duration: 0.75 });
   showToast(`已定位到：${searchResultGps.name || '搜索位置'}`, 'info', 2400);
+}
+
+function updateSearchCoordChipUI() {
+  if (!els.searchCoordChip || !els.searchHeaderCoords) return;
+  if (!searchResultGps) {
+    els.searchCoordChip.hidden = true;
+    return;
+  }
+  const lat = searchResultGps.latitude;
+  const lng = searchResultGps.longitude;
+  const placeName = searchResultGps.name ? `${searchResultGps.name} · ` : '';
+  const revPlace = typeof getCachedReversePlace === 'function' ? getCachedReversePlace(lat, lng) : '';
+  const revSuffix = revPlace && revPlace !== searchResultGps.name ? ` · ${revPlace}` : '';
+  const text = `搜索：${placeName}${formatCoord(lat, 'N', 'S')} · ${formatCoord(lng, 'E', 'W')}${revSuffix}`;
+  els.searchHeaderCoords.textContent = text;
+  els.searchCoordChip.title = text;
+  els.searchCoordChip.hidden = false;
+  if (!revPlace && typeof requestReverseGeocodeOnce === 'function') {
+    requestReverseGeocodeOnce(lat, lng, () => {
+      if (searchResultGps && searchResultGps.latitude === lat && searchResultGps.longitude === lng) {
+        updateSearchCoordChipUI();
+      }
+    });
+  }
 }
 
 function showSearchResultsDropdown(results, { message = '', localResults = [], remoteNotice = '', source = 'remote' } = {}) {
@@ -394,7 +479,20 @@ function updateMap(photo, { focusMap = true } = {}) {
       els.mapSpotKicker.textContent = photo.isLocal ? '当前照片 GPS' : '当前照片位置';
       els.mapSpotTitle.textContent = loc ? loc.name : photo.title;
     }
-    els.mapSpotCoords.textContent = `${lat}, ${lng}`;
+    const place = typeof getCachedReversePlace === 'function' ? getCachedReversePlace(gps.latitude, gps.longitude) : '';
+    renderSpotCoordsWithPlace(els.mapSpotCoords, `${lat}, ${lng}`, place);
+    if (!place && typeof requestActivePhotoReverseGeocode === 'function') {
+      const reqLat = gps.latitude;
+      const reqLng = gps.longitude;
+      requestActivePhotoReverseGeocode(reqLat, reqLng, () => {
+        const curr = state.photos[state.selectedIndex];
+        const currGps = curr ? getPhotoGpsState(curr).gps : null;
+        if (!currGps || currGps.latitude !== reqLat || currGps.longitude !== reqLng) return;
+        renderExif(curr);
+        updateMapHeaderCoordChip();
+        refreshActivePhotoSpotlightPlace();
+      });
+    }
     if (gpsState.isTemp) {
       // 临时赋值坐标由常驻的分组 Marker 表示，避免与当前照片 Marker 重叠。
       clearActiveMarker();
@@ -527,6 +625,12 @@ function handleThumbClick(index, event) {
   const total = state.photos.length;
   if (total === 0) return;
 
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    if (!isPhotoInTrackPreview(index)) return;
+    selectPhotoInTrackMapPreview(index, { pulseMarker: true, scrollThumb: false });
+    return;
+  }
+
   if (event.shiftKey) {
     const anchor = Math.min(Math.max(state.selectionAnchor ?? state.selectedIndex, 0), total - 1);
     const start = Math.min(anchor, index);
@@ -595,5 +699,9 @@ function deselectAllPhotos() {
 }
 
 function stepPhoto(delta) {
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    stepPhotoInTrackMapPreview(delta);
+    return;
+  }
   selectPhoto(state.selectedIndex + delta);
 }

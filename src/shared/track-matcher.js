@@ -553,6 +553,59 @@
     };
   }
 
+  /**
+   * 为「地图上预览轨迹」截取并平滑抽稀航点序列（纯函数）：
+   * - 优先截取匹配照片时间跨度前后 padMs（默认 10 分钟）内的原始航点（含首尾外侧各 1 个锚点防插值悬空）；
+   * - 若无有效照片时间窗口或区间航点不足 2 个，则回退展示整条轨迹以便排查时区；
+   * - 当区间航点超过 maxPoints（默认 800）时均匀抽稀并保留首尾端点，兼顾弯道平滑与渲染性能。
+   */
+  function buildPreviewTrackPoints(effectiveTrackPoints, matches, options = {}) {
+    if (!Array.isArray(effectiveTrackPoints) || effectiveTrackPoints.length === 0) return [];
+    const padMs = Number.isFinite(options.padMs) ? Math.max(0, options.padMs) : 10 * 60 * 1000;
+    const maxPoints = Math.max(10, Number(options.maxPoints) || 800);
+
+    const list = Array.isArray(matches) ? matches : [];
+    const matchedStatuses = new Set(['exact', 'snap', 'interpolate', 'boundary', 'manual']);
+    let photoTimes = list
+      .filter((m) => m && matchedStatuses.has(m.status) && Number.isFinite(m.photoUtcMs))
+      .map((m) => m.photoUtcMs);
+    if (photoTimes.length === 0) {
+      photoTimes = list.filter((m) => m && Number.isFinite(m.photoUtcMs)).map((m) => m.photoUtcMs);
+    }
+
+    let candidate = effectiveTrackPoints;
+    if (photoTimes.length > 0 && effectiveTrackPoints.length > 2) {
+      const minT = Math.min(...photoTimes) - padMs;
+      const maxT = Math.max(...photoTimes) + padMs;
+      let startIdx = 0;
+      while (startIdx < effectiveTrackPoints.length - 1 && effectiveTrackPoints[startIdx + 1].utcMs < minT) {
+        startIdx += 1;
+      }
+      let endIdx = effectiveTrackPoints.length - 1;
+      while (endIdx > startIdx && effectiveTrackPoints[endIdx - 1].utcMs > maxT) {
+        endIdx -= 1;
+      }
+      const sliced = effectiveTrackPoints.slice(startIdx, endIdx + 1);
+      if (sliced.length >= 2) {
+        candidate = sliced;
+      }
+    }
+
+    if (candidate.length <= maxPoints) return candidate;
+
+    const sampled = [];
+    const last = candidate.length - 1;
+    let prevIdx = -1;
+    for (let i = 0; i < maxPoints; i += 1) {
+      const idx = Math.min(last, Math.round((i * last) / (maxPoints - 1)));
+      if (idx !== prevIdx) {
+        sampled.push(candidate[idx]);
+        prevIdx = idx;
+      }
+    }
+    return sampled;
+  }
+
   return {
     DEFAULT_MATCH_CONFIG,
     haversineMeters,
@@ -563,5 +616,6 @@
     computeTrackPointUtcMs,
     computePhotoUtcMs,
     matchPhotosToTrack,
+    buildPreviewTrackPoints,
   };
 });

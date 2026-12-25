@@ -32,22 +32,10 @@ function getFallbackCipherKey() {
   return crypto.createHash('sha256').update(seed, 'utf8').digest();
 }
 
-/**
- * 加密敏感凭据（天地图/Mapbox Token、代理密码）：
- * 优先使用 Electron safeStorage（Windows DPAPI / macOS Keychain / Linux 密钥环），
- * 不可用时降级为 AES-256-GCM，确保 settings.json 永不以明文落盘。
- */
-function encryptSecret(plain) {
-  if (typeof plain !== 'string' || !plain) return '';
-  if (plain.startsWith(SECRET_DPAPI_PREFIX) || plain.startsWith(SECRET_AES_PREFIX)) return plain;
-  try {
-    if (safeStorage && typeof safeStorage.isEncryptionAvailable === 'function' && safeStorage.isEncryptionAvailable()) {
-      const buf = safeStorage.encryptString(plain);
-      return `${SECRET_DPAPI_PREFIX}${buf.toString('base64')}`;
-    }
-  } catch {
-    // 回退到 AES-256-GCM。
-  }
+// 缓存已加密的明文 -> 密文映射，确保同步退出落盘（will-quit）时不触发已弃用的 safeStorage 同步 API。
+const encryptedSecretCache = new Map();
+
+function encryptSecretAes(plain) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', getFallbackCipherKey(), iv);
   const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
@@ -55,17 +43,77 @@ function encryptSecret(plain) {
   return `${SECRET_AES_PREFIX}${iv.toString('base64')}:${tag.toString('base64')}:${enc.toString('base64')}`;
 }
 
+function decryptSecretAes(stored) {
+  try {
+    const parts = stored.slice(SECRET_AES_PREFIX.length).split(':');
+    if (parts.length !== 3) return { value: '', wasPlaintext: false, failed: true };
+    const iv = Buffer.from(parts[0], 'base64');
+    const tag = Buffer.from(parts[1], 'base64');
+    const data = Buffer.from(parts[2], 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getFallbackCipherKey(), iv);
+    decipher.setAuthTag(tag);
+    const plain = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+    return { value: plain, wasPlaintext: false };
+  } catch {
+    return { value: '', wasPlaintext: false, failed: true };
+  }
+}
+
 /**
- * 解密敏感凭据；兼容旧版明文配置（标记 wasPlaintext 供加载时自动升级为密文），
+ * 异步加密敏感凭据（天地图/Mapbox Token、代理密码）：
+ * 仅使用 Electron 推荐的异步 API（isAsyncEncryptionAvailable / encryptStringAsync），
+ * 不可用时降级为 AES-256-GCM，彻底消除 Electron 45 弃用警告且永不以明文落盘。
+ */
+async function encryptSecretAsync(plain) {
+  if (typeof plain !== 'string' || !plain) return '';
+  if (plain.startsWith(SECRET_DPAPI_PREFIX) || plain.startsWith(SECRET_AES_PREFIX)) return plain;
+  if (encryptedSecretCache.has(plain)) return encryptedSecretCache.get(plain);
+  try {
+    if (
+      safeStorage &&
+      typeof safeStorage.isAsyncEncryptionAvailable === 'function' &&
+      typeof safeStorage.encryptStringAsync === 'function' &&
+      (await safeStorage.isAsyncEncryptionAvailable())
+    ) {
+      const buf = await safeStorage.encryptStringAsync(plain);
+      const out = `${SECRET_DPAPI_PREFIX}${buf.toString('base64')}`;
+      encryptedSecretCache.set(plain, out);
+      return out;
+    }
+  } catch {
+    // 回退到 AES-256-GCM。
+  }
+  const out = encryptSecretAes(plain);
+  encryptedSecretCache.set(plain, out);
+  return out;
+}
+
+/**
+ * 同步加密兜底（仅用于 will-quit 同步落盘）：优先复用已异步加密的缓存密文，否则使用 AES-256-GCM，
+ * 绝不调用已弃用的 safeStorage.encryptString。
+ */
+function encryptSecret(plain) {
+  if (typeof plain !== 'string' || !plain) return '';
+  if (plain.startsWith(SECRET_DPAPI_PREFIX) || plain.startsWith(SECRET_AES_PREFIX)) return plain;
+  if (encryptedSecretCache.has(plain)) return encryptedSecretCache.get(plain);
+  const out = encryptSecretAes(plain);
+  encryptedSecretCache.set(plain, out);
+  return out;
+}
+
+/**
+ * 异步解密敏感凭据（优先 safeStorage.decryptStringAsync）；兼容旧版明文配置并自动升级为密文，
  * 跨机器 DPAPI 解密失败时安全置空而不崩溃。
  */
-function decryptSecret(stored) {
+async function decryptSecretAsync(stored) {
   if (typeof stored !== 'string' || !stored) return { value: '', wasPlaintext: false };
   if (stored.startsWith(SECRET_DPAPI_PREFIX)) {
     try {
-      if (safeStorage && typeof safeStorage.decryptString === 'function') {
+      if (safeStorage && typeof safeStorage.decryptStringAsync === 'function') {
         const buf = Buffer.from(stored.slice(SECRET_DPAPI_PREFIX.length), 'base64');
-        return { value: safeStorage.decryptString(buf), wasPlaintext: false };
+        const plain = await safeStorage.decryptStringAsync(buf);
+        if (plain) encryptedSecretCache.set(plain, stored);
+        return { value: plain, wasPlaintext: false };
       }
     } catch {
       // 便携目录跨电脑或账户变更导致无法解密时安全置空。
@@ -73,21 +121,49 @@ function decryptSecret(stored) {
     return { value: '', wasPlaintext: false, failed: true };
   }
   if (stored.startsWith(SECRET_AES_PREFIX)) {
-    try {
-      const parts = stored.slice(SECRET_AES_PREFIX.length).split(':');
-      if (parts.length !== 3) return { value: '', wasPlaintext: false, failed: true };
-      const iv = Buffer.from(parts[0], 'base64');
-      const tag = Buffer.from(parts[1], 'base64');
-      const data = Buffer.from(parts[2], 'base64');
-      const decipher = crypto.createDecipheriv('aes-256-gcm', getFallbackCipherKey(), iv);
-      decipher.setAuthTag(tag);
-      const plain = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
-      return { value: plain, wasPlaintext: false };
-    } catch {
-      return { value: '', wasPlaintext: false, failed: true };
-    }
+    const res = decryptSecretAes(stored);
+    if (res.value) encryptedSecretCache.set(res.value, stored);
+    return res;
   }
   return { value: stored, wasPlaintext: true };
+}
+
+/** 同步解密（用于纯 AES 或兼容同步测试，不调用已弃用的 safeStorage.decryptString）。 */
+function decryptSecret(stored) {
+  if (typeof stored !== 'string' || !stored) return { value: '', wasPlaintext: false };
+  if (stored.startsWith(SECRET_DPAPI_PREFIX)) {
+    return { value: '', wasPlaintext: false, failed: true };
+  }
+  if (stored.startsWith(SECRET_AES_PREFIX)) {
+    const res = decryptSecretAes(stored);
+    if (res.value) encryptedSecretCache.set(res.value, stored);
+    return res;
+  }
+  return { value: stored, wasPlaintext: true };
+}
+
+async function decryptRawSettingsSecretsAsync(raw) {
+  if (!raw || typeof raw !== 'object') return { raw, migrated: false };
+  const copy = JSON.parse(JSON.stringify(raw));
+  let migrated = false;
+
+  if (copy.mapServices?.tianditu && typeof copy.mapServices.tianditu.token === 'string' && copy.mapServices.tianditu.token) {
+    const res = await decryptSecretAsync(copy.mapServices.tianditu.token);
+    copy.mapServices.tianditu.token = res.value;
+    if (res.wasPlaintext) migrated = true;
+  }
+  if (copy.mapServices?.mapbox && typeof copy.mapServices.mapbox.token === 'string' && copy.mapServices.mapbox.token) {
+    const res = await decryptSecretAsync(copy.mapServices.mapbox.token);
+    copy.mapServices.mapbox.token = res.value;
+    if (res.wasPlaintext) migrated = true;
+  }
+  if (copy.general?.proxy && typeof copy.general.proxy.password === 'string' && copy.general.proxy.password) {
+    const res = await decryptSecretAsync(copy.general.proxy.password);
+    copy.general.proxy.password = res.value;
+    if (res.wasPlaintext) migrated = true;
+  }
+
+  return { raw: copy, migrated };
 }
 
 function decryptRawSettingsSecrets(raw) {
@@ -112,6 +188,20 @@ function decryptRawSettingsSecrets(raw) {
   }
 
   return { raw: copy, migrated };
+}
+
+async function prepareSettingsForDiskAsync(source) {
+  const copy = JSON.parse(JSON.stringify(source || DEFAULT_SETTINGS));
+  if (copy.mapServices?.tianditu && typeof copy.mapServices.tianditu.token === 'string') {
+    copy.mapServices.tianditu.token = await encryptSecretAsync(copy.mapServices.tianditu.token);
+  }
+  if (copy.mapServices?.mapbox && typeof copy.mapServices.mapbox.token === 'string') {
+    copy.mapServices.mapbox.token = await encryptSecretAsync(copy.mapServices.mapbox.token);
+  }
+  if (copy.general?.proxy && typeof copy.general.proxy.password === 'string') {
+    copy.general.proxy.password = await encryptSecretAsync(copy.general.proxy.password);
+  }
+  return copy;
 }
 
 function prepareSettingsForDisk(source) {
@@ -140,7 +230,7 @@ const DEFAULT_SETTINGS = {
     lastDialogDir: '',
   },
   window: { x: null, y: null, width: 1440, height: 900, maximized: false },
-  layout: { locked: false, leftRatio: 0.3, previewRatio: 0.5, filmstripHeight: 168, leftBottomTab: 'exif' },
+  layout: { locked: false, leftRatio: 0.3, previewRatio: 0.5, filmstripHeight: 168, leftBottomTab: 'exif', exifLabelRatio: 0.33 },
   filmstrip: { sortBy: 'takenAt', sortOrder: 'asc' },
   mapServices: {
     defaultProvider: 'esri',
@@ -157,6 +247,7 @@ const DEFAULT_SETTINGS = {
     mapbox: { enabled: false, token: '', style: 'streets-v11' },
     customXyz: { enabled: false, name: '', url: '', crs: 'wgs84' },
     elevation: { auto: true, source: 'auto', timeoutMs: 3500 },
+    reverseGeocode: { enabled: false, useLocalDb: true, language: 'system', useTiandituForNonZh: false },
   },
 };
 
@@ -231,6 +322,14 @@ function sanitizeMapServices(raw) {
     }
     base.elevation.timeoutMs = Math.round(clampSetting(raw.elevation.timeoutMs, 1000, 15000, 3500));
   }
+  if (raw.reverseGeocode && typeof raw.reverseGeocode === 'object') {
+    base.reverseGeocode.enabled = Boolean(raw.reverseGeocode.enabled);
+    base.reverseGeocode.useLocalDb = raw.reverseGeocode.useLocalDb !== false;
+    base.reverseGeocode.language = ['system', 'zh', 'en', 'ja'].includes(raw.reverseGeocode.language)
+      ? raw.reverseGeocode.language
+      : 'system';
+    base.reverseGeocode.useTiandituForNonZh = Boolean(raw.reverseGeocode.useTiandituForNonZh);
+  }
   return base;
 }
 
@@ -295,6 +394,7 @@ function sanitizeSettings(raw) {
     base.layout.previewRatio = clampSetting(layout.previewRatio, 0.15, 0.85, 0.5);
     base.layout.filmstripHeight = Math.round(clampSetting(layout.filmstripHeight, 132, 560, 168));
     base.layout.leftBottomTab = layout.leftBottomTab === 'explorer' ? 'explorer' : 'exif';
+    base.layout.exifLabelRatio = clampSetting(layout.exifLabelRatio, 0.18, 0.65, 0.33);
   }
 
   const filmstrip = raw.filmstrip;
@@ -367,6 +467,24 @@ function createSettingsStore({ rootDir, runtime }) {
     return path.join(app.getPath('userData'), SETTINGS_FILE);
   }
 
+  async function loadSettingsAsync() {
+    let migratedPlaintext = false;
+    try {
+      const parsed = JSON.parse(fsSync.readFileSync(getSettingsPath(), 'utf8'));
+      const { raw, migrated } = await decryptRawSettingsSecretsAsync(parsed);
+      migratedPlaintext = migrated;
+      settings = sanitizeSettings(raw);
+    } catch {
+      settings = cloneDefaultSettings();
+    }
+    runtime.lastOpenedFolder = settings.lastFolder || '';
+    runtime.layoutLocked = Boolean(settings.layout.locked);
+    if (migratedPlaintext) {
+      await persistSettingsAsync();
+    }
+    return settings;
+  }
+
   function loadSettings() {
     let migratedPlaintext = false;
     try {
@@ -380,7 +498,6 @@ function createSettingsStore({ rootDir, runtime }) {
     runtime.lastOpenedFolder = settings.lastFolder || '';
     runtime.layoutLocked = Boolean(settings.layout.locked);
     if (migratedPlaintext) {
-      // 检测到旧版明文 Token / 密码时，自动原子回写升级为密文存储。
       persistSettings();
     }
     return settings;
@@ -401,10 +518,11 @@ function createSettingsStore({ rootDir, runtime }) {
 
   function persistSettingsAsync() {
     const target = getSettingsPath();
-    const content = JSON.stringify(prepareSettingsForDisk(settings), null, 2);
+    const snapshot = JSON.parse(JSON.stringify(settings));
     const task = settingsWriteQueue.then(async () => {
       try {
-        await writeFileAtomic(target, content);
+        const diskPayload = await prepareSettingsForDiskAsync(snapshot);
+        await writeFileAtomic(target, JSON.stringify(diskPayload, null, 2));
       } catch {
         // 忽略持久化失败。
       }
@@ -654,6 +772,7 @@ function createSettingsStore({ rootDir, runtime }) {
     sanitizeSettings,
     sanitizeMapServices,
     loadSettings,
+    loadSettingsAsync,
     persistSettings,
     persistSettingsAsync,
     schedulePersistSettings,
@@ -683,8 +802,12 @@ module.exports = {
   sanitizeMapServices,
   sanitizeMapState,
   encryptSecret,
+  encryptSecretAsync,
   decryptSecret,
+  decryptSecretAsync,
   prepareSettingsForDisk,
+  prepareSettingsForDiskAsync,
   decryptRawSettingsSecrets,
+  decryptRawSettingsSecretsAsync,
   createSettingsStore,
 };

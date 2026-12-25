@@ -196,6 +196,23 @@ function updateRegionProviderFields() {
   if (els.setOverseasProvider) els.setOverseasProvider.disabled = disabled;
 }
 
+/** 坐标反查子选项与「非中文启用天地图反查中国中文地名」条件显隐联动。 */
+function updateReverseGeoFields() {
+  const enabled = Boolean(els.setReverseGeoEnabled?.checked);
+  if (els.setReverseGeoUseLocal) els.setReverseGeoUseLocal.disabled = !enabled;
+  if (els.setReverseGeoLang) els.setReverseGeoLang.disabled = !enabled;
+  if (els.reverseGeoSubFields) els.reverseGeoSubFields.classList.toggle('is-disabled', !enabled);
+
+  const hasTianditu = Boolean(els.setTiandituEnabled?.checked && (els.setTiandituToken?.value || '').trim());
+  const effectiveLang =
+    typeof getEffectiveReverseLanguage === 'function'
+      ? getEffectiveReverseLanguage({ language: els.setReverseGeoLang?.value || 'system' })
+      : 'en';
+  const showTiandituNonZh = enabled && hasTianditu && effectiveLang !== 'zh';
+  if (els.reverseGeoTiandituNonZhRow) els.reverseGeoTiandituNonZhRow.hidden = !showTiandituNonZh;
+  if (els.setReverseGeoUseTiandituNonZh) els.setReverseGeoUseTiandituNonZh.disabled = !showTiandituNonZh;
+}
+
 /** 三个默认底图选中的内置源不允许在「内置免费底图」中关闭。 */
 function updateLockedProviderToggles() {
   const locked = new Set(
@@ -292,7 +309,19 @@ function fillSettingsForm(source = mapServices || DEFAULT_MAP_SERVICES) {
   if (els.setElevationAuto) els.setElevationAuto.checked = s.elevation?.auto !== false;
   if (els.setElevationSource) els.setElevationSource.value = s.elevation?.source || 'auto';
   if (els.setElevationTimeout) els.setElevationTimeout.value = s.elevation?.timeoutMs || 3500;
+  if (els.setReverseGeoEnabled) els.setReverseGeoEnabled.checked = Boolean(s.reverseGeocode?.enabled);
+  if (els.setReverseGeoUseLocal) els.setReverseGeoUseLocal.checked = s.reverseGeocode?.useLocalDb !== false;
+  if (els.setReverseGeoLang) {
+    const langVal = ['system', 'zh', 'en', 'ja'].includes(s.reverseGeocode?.language)
+      ? s.reverseGeocode.language
+      : 'system';
+    els.setReverseGeoLang.value = langVal;
+  }
+  if (els.setReverseGeoUseTiandituNonZh) {
+    els.setReverseGeoUseTiandituNonZh.checked = Boolean(s.reverseGeocode?.useTiandituForNonZh);
+  }
   updateRegionProviderFields();
+  updateReverseGeoFields();
   updateLockedProviderToggles();
   updateSettingsBadge(s);
 }
@@ -337,6 +366,14 @@ function collectSettingsForm() {
       auto: Boolean(els.setElevationAuto?.checked),
       source: els.setElevationSource?.value || 'auto',
       timeoutMs: Number(els.setElevationTimeout?.value) || 3500,
+    },
+    reverseGeocode: {
+      enabled: Boolean(els.setReverseGeoEnabled?.checked),
+      useLocalDb: Boolean(els.setReverseGeoUseLocal?.checked),
+      language: ['system', 'zh', 'en', 'ja'].includes(els.setReverseGeoLang?.value)
+        ? els.setReverseGeoLang.value
+        : 'system',
+      useTiandituForNonZh: Boolean(els.setReverseGeoUseTiandituNonZh?.checked),
     },
   };
 }
@@ -392,6 +429,7 @@ function captureSettingsTab(tab = activeSettingsTab) {
     fillProviderSelect(els.setDomesticProvider, providers, settingsDrafts.map.domesticProvider);
     fillProviderSelect(els.setOverseasProvider, providers, settingsDrafts.map.overseasProvider);
     populateSearchEngineSelect(els.setDefaultSearchEngine, settingsDrafts.map, settingsDrafts.map.defaultSearchEngine);
+    updateReverseGeoFields();
     updateLockedProviderToggles();
     updateSettingsBadge(settingsDrafts.map);
   } else if (tab === 'general') {
@@ -546,6 +584,22 @@ function applyMapServices(next, { applyDefaultProvider = false } = {}) {
   populateProviderSelect();
   syncMapSearchEngineUI();
   updateSettingsBadge();
+  if (typeof clearRendererReverseGeoCache === 'function') {
+    clearRendererReverseGeoCache();
+    if (state.photos.length > 0 && state.photos[state.selectedIndex]) {
+      renderExif(state.photos[state.selectedIndex]);
+      updateMapHeaderCoordChip();
+      if (typeof refreshActivePhotoSpotlightPlace === 'function') {
+        refreshActivePhotoSpotlightPlace();
+      }
+    }
+    if (typeof updateSearchCoordChipUI === 'function' && searchResultGps) {
+      updateSearchCoordChipUI();
+    }
+    if (typeof updateCopiedGpsUI === 'function' && copiedGps) {
+      updateCopiedGpsUI();
+    }
+  }
 }
 
 async function saveSettings() {

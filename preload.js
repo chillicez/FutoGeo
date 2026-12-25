@@ -109,6 +109,14 @@ contextBridge.exposeInMainWorld('futoGeo', {
   /** 查询指定 WGS-84 坐标的地面海拔（米），失败时返回 { ok: false }。 */
   getElevation: (latitude, longitude) => ipcRenderer.invoke('geo:get-elevation', { latitude, longitude }),
 
+  /** 反查指定 WGS-84 坐标的地理位置名称（本地离线库 -> 天地图 -> OSM，仅用于界面显示）。 */
+  reverseGeocode: (latitude, longitude, options = {}) =>
+    ipcRenderer.invoke('geo:reverse-geocode', { latitude, longitude, allowRemote: options?.allowRemote !== false }),
+
+  /** 批量反查坐标列表（优先返回本地离线库与缓存命中项，未命中项标记 pending 供后台 2 秒/次异步拉取）。 */
+  reverseGeocodeBatch: (points, options = {}) =>
+    ipcRenderer.invoke('geo:reverse-geocode-batch', { points, allowRemote: Boolean(options?.allowRemote) }),
+
   /** 同步撤销 / 重做菜单项的可用状态。 */
   setEditState: (state) => ipcRenderer.invoke('edit:set-state', state),
 
@@ -184,6 +192,9 @@ contextBridge.exposeInMainWorld('futoGeo', {
 
   /** 用系统浏览器打开外部链接。 */
   openExternal: (url) => ipcRenderer.invoke('open-external', { url }),
+
+  /** 将纯文本写入系统剪贴板（用于复制 GPS 坐标）。 */
+  writeClipboardText: (text) => ipcRenderer.invoke('clipboard:write-text', { text }),
 
   /** 搜索地点（engine: 'nominatim' | 'tianditu'，主进程严格限速 1 次/秒）。 */
   searchPlace: (engine, query) => ipcRenderer.invoke('map:search-place', { engine, query }),

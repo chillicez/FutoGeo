@@ -107,3 +107,35 @@ test('Stationary snap, high-speed gap skip, and low-speed interpolation', () => 
   assert.ok(Math.abs(hike.matches[0].matchedLat - 30.0027) < 1e-6);
   assert.ok(Math.abs(hike.matches[0].matchedEle - 120) < 1e-6);
 });
+
+test('buildPreviewTrackPoints crops window with bounding anchors, falls back on 0 match, and downsamples smoothly', () => {
+  const baseMs = Date.parse('2026-05-01T00:00:00Z');
+  // 构造 2000 个间隔 10 秒的航点（总跨度约 5.5 小时）
+  const trackPts = Array.from({ length: 2000 }, (_, i) => ({
+    lat: 35 + i * 0.0001,
+    lon: 139 + i * 0.0001,
+    ele: 10,
+    utcMs: baseMs + i * 10000,
+  }));
+
+  // 1. 照片集中在第 1 小时附近：应仅截取前后 padMs 区间（外加锚点），无需加载整条 5.5 小时轨迹
+  const midMs = baseMs + 3600 * 1000;
+  const cropped = matcher.buildPreviewTrackPoints(
+    trackPts,
+    [{ status: 'interpolate', photoUtcMs: midMs }],
+    { padMs: 5 * 60 * 1000, maxPoints: 800 }
+  );
+  assert.ok(cropped.length >= 60 && cropped.length <= 70);
+  assert.ok(cropped[0].utcMs <= midMs - 5 * 60 * 1000);
+  assert.ok(cropped[cropped.length - 1].utcMs >= midMs + 5 * 60 * 1000);
+
+  // 2. 0 张有时间（无时间）时回退整条轨迹并均匀抽稀到 <= 800 点，且保留首尾端点
+  const fallback = matcher.buildPreviewTrackPoints(
+    trackPts,
+    [{ status: 'no-time', photoUtcMs: null }],
+    { maxPoints: 800 }
+  );
+  assert.ok(fallback.length <= 800 && fallback.length >= 790);
+  assert.equal(fallback[0], trackPts[0]);
+  assert.equal(fallback[fallback.length - 1], trackPts[trackPts.length - 1]);
+});
