@@ -1,6 +1,7 @@
 'use strict';
 
-const { app, screen, session } = require('electron');
+const { app, screen, session, safeStorage } = require('electron');
+const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const os = require('node:os');
@@ -17,6 +18,115 @@ const { toFiniteNumberOrNull } = require('./metadata');
 
 const SETTINGS_FILE = 'settings.json';
 const MAP_STATE_FILE = 'map-state.json';
+const SECRET_DPAPI_PREFIX = 'enc:dpapi:';
+const SECRET_AES_PREFIX = 'enc:aes:';
+
+function getFallbackCipherKey() {
+  let user = 'local';
+  try {
+    user = os.userInfo().username || 'local';
+  } catch {
+    user = 'local';
+  }
+  const seed = `futogeo-secret-v1|${os.hostname()}|${user}|${process.platform}`;
+  return crypto.createHash('sha256').update(seed, 'utf8').digest();
+}
+
+/**
+ * 加密敏感凭据（天地图/Mapbox Token、代理密码）：
+ * 优先使用 Electron safeStorage（Windows DPAPI / macOS Keychain / Linux 密钥环），
+ * 不可用时降级为 AES-256-GCM，确保 settings.json 永不以明文落盘。
+ */
+function encryptSecret(plain) {
+  if (typeof plain !== 'string' || !plain) return '';
+  if (plain.startsWith(SECRET_DPAPI_PREFIX) || plain.startsWith(SECRET_AES_PREFIX)) return plain;
+  try {
+    if (safeStorage && typeof safeStorage.isEncryptionAvailable === 'function' && safeStorage.isEncryptionAvailable()) {
+      const buf = safeStorage.encryptString(plain);
+      return `${SECRET_DPAPI_PREFIX}${buf.toString('base64')}`;
+    }
+  } catch {
+    // 回退到 AES-256-GCM。
+  }
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getFallbackCipherKey(), iv);
+  const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${SECRET_AES_PREFIX}${iv.toString('base64')}:${tag.toString('base64')}:${enc.toString('base64')}`;
+}
+
+/**
+ * 解密敏感凭据；兼容旧版明文配置（标记 wasPlaintext 供加载时自动升级为密文），
+ * 跨机器 DPAPI 解密失败时安全置空而不崩溃。
+ */
+function decryptSecret(stored) {
+  if (typeof stored !== 'string' || !stored) return { value: '', wasPlaintext: false };
+  if (stored.startsWith(SECRET_DPAPI_PREFIX)) {
+    try {
+      if (safeStorage && typeof safeStorage.decryptString === 'function') {
+        const buf = Buffer.from(stored.slice(SECRET_DPAPI_PREFIX.length), 'base64');
+        return { value: safeStorage.decryptString(buf), wasPlaintext: false };
+      }
+    } catch {
+      // 便携目录跨电脑或账户变更导致无法解密时安全置空。
+    }
+    return { value: '', wasPlaintext: false, failed: true };
+  }
+  if (stored.startsWith(SECRET_AES_PREFIX)) {
+    try {
+      const parts = stored.slice(SECRET_AES_PREFIX.length).split(':');
+      if (parts.length !== 3) return { value: '', wasPlaintext: false, failed: true };
+      const iv = Buffer.from(parts[0], 'base64');
+      const tag = Buffer.from(parts[1], 'base64');
+      const data = Buffer.from(parts[2], 'base64');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', getFallbackCipherKey(), iv);
+      decipher.setAuthTag(tag);
+      const plain = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+      return { value: plain, wasPlaintext: false };
+    } catch {
+      return { value: '', wasPlaintext: false, failed: true };
+    }
+  }
+  return { value: stored, wasPlaintext: true };
+}
+
+function decryptRawSettingsSecrets(raw) {
+  if (!raw || typeof raw !== 'object') return { raw, migrated: false };
+  const copy = JSON.parse(JSON.stringify(raw));
+  let migrated = false;
+
+  if (copy.mapServices?.tianditu && typeof copy.mapServices.tianditu.token === 'string' && copy.mapServices.tianditu.token) {
+    const res = decryptSecret(copy.mapServices.tianditu.token);
+    copy.mapServices.tianditu.token = res.value;
+    if (res.wasPlaintext) migrated = true;
+  }
+  if (copy.mapServices?.mapbox && typeof copy.mapServices.mapbox.token === 'string' && copy.mapServices.mapbox.token) {
+    const res = decryptSecret(copy.mapServices.mapbox.token);
+    copy.mapServices.mapbox.token = res.value;
+    if (res.wasPlaintext) migrated = true;
+  }
+  if (copy.general?.proxy && typeof copy.general.proxy.password === 'string' && copy.general.proxy.password) {
+    const res = decryptSecret(copy.general.proxy.password);
+    copy.general.proxy.password = res.value;
+    if (res.wasPlaintext) migrated = true;
+  }
+
+  return { raw: copy, migrated };
+}
+
+function prepareSettingsForDisk(source) {
+  const copy = JSON.parse(JSON.stringify(source || DEFAULT_SETTINGS));
+  if (copy.mapServices?.tianditu && typeof copy.mapServices.tianditu.token === 'string') {
+    copy.mapServices.tianditu.token = encryptSecret(copy.mapServices.tianditu.token);
+  }
+  if (copy.mapServices?.mapbox && typeof copy.mapServices.mapbox.token === 'string') {
+    copy.mapServices.mapbox.token = encryptSecret(copy.mapServices.mapbox.token);
+  }
+  if (copy.general?.proxy && typeof copy.general.proxy.password === 'string') {
+    copy.general.proxy.password = encryptSecret(copy.general.proxy.password);
+  }
+  return copy;
+}
 
 const DEFAULT_SETTINGS = {
   lastFolder: '',
@@ -258,14 +368,21 @@ function createSettingsStore({ rootDir, runtime }) {
   }
 
   function loadSettings() {
+    let migratedPlaintext = false;
     try {
-      const raw = JSON.parse(fsSync.readFileSync(getSettingsPath(), 'utf8'));
+      const parsed = JSON.parse(fsSync.readFileSync(getSettingsPath(), 'utf8'));
+      const { raw, migrated } = decryptRawSettingsSecrets(parsed);
+      migratedPlaintext = migrated;
       settings = sanitizeSettings(raw);
     } catch {
       settings = cloneDefaultSettings();
     }
     runtime.lastOpenedFolder = settings.lastFolder || '';
     runtime.layoutLocked = Boolean(settings.layout.locked);
+    if (migratedPlaintext) {
+      // 检测到旧版明文 Token / 密码时，自动原子回写升级为密文存储。
+      persistSettings();
+    }
     return settings;
   }
 
@@ -274,7 +391,8 @@ function createSettingsStore({ rootDir, runtime }) {
       const target = getSettingsPath();
       fsSync.mkdirSync(path.dirname(target), { recursive: true });
       const tmp = `${target}.tmp.${process.pid}.${Date.now()}`;
-      fsSync.writeFileSync(tmp, JSON.stringify(settings, null, 2), 'utf8');
+      const diskPayload = prepareSettingsForDisk(settings);
+      fsSync.writeFileSync(tmp, JSON.stringify(diskPayload, null, 2), 'utf8');
       fsSync.renameSync(tmp, target);
     } catch {
       // 忽略持久化失败。
@@ -283,7 +401,7 @@ function createSettingsStore({ rootDir, runtime }) {
 
   function persistSettingsAsync() {
     const target = getSettingsPath();
-    const content = JSON.stringify(settings, null, 2);
+    const content = JSON.stringify(prepareSettingsForDisk(settings), null, 2);
     const task = settingsWriteQueue.then(async () => {
       try {
         await writeFileAtomic(target, content);
@@ -564,5 +682,9 @@ module.exports = {
   sanitizeSettings,
   sanitizeMapServices,
   sanitizeMapState,
+  encryptSecret,
+  decryptSecret,
+  prepareSettingsForDisk,
+  decryptRawSettingsSecrets,
   createSettingsStore,
 };

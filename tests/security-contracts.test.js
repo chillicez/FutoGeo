@@ -224,6 +224,71 @@ test('Contract #2 & #3: settings:save-all and settings:clear-cache IPC shapes & 
   }
 });
 
+test('Secret storage encrypts tokens & proxy password (safeStorage + AES fallback + plaintext migration)', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-secret-store-'));
+  try {
+    // 1. 测试 AES-256-GCM 降级路径（safeStorage 不可用）
+    const storeAes = requireWithMockElectron('../src/main/settings-store', {
+      app: { getPath: () => tmpDir, setPath: () => {}, isPackaged: false },
+      session: { defaultSession: { setProxy: () => Promise.resolve() } },
+      safeStorage: { isEncryptionAvailable: () => false },
+    });
+    const encAes = storeAes.encryptSecret('my-tdt-secret-token-123');
+    assert.ok(encAes.startsWith('enc:aes:'), 'should use enc:aes: prefix when safeStorage unavailable');
+    assert.equal(encAes.includes('my-tdt-secret-token-123'), false, 'ciphertext must not contain plaintext');
+    assert.deepEqual(storeAes.decryptSecret(encAes), { value: 'my-tdt-secret-token-123', wasPlaintext: false });
+
+    // 2. 测试 Electron safeStorage (DPAPI) 路径
+    const storeDpapi = requireWithMockElectron('../src/main/settings-store', {
+      app: { getPath: () => tmpDir, setPath: () => {}, isPackaged: false },
+      session: { defaultSession: { setProxy: () => Promise.resolve() } },
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: (s) => Buffer.from(`dpapi::${s}`, 'utf8'),
+        decryptString: (b) => {
+          const text = b.toString('utf8');
+          if (!text.startsWith('dpapi::')) throw new Error('bad key');
+          return text.slice('dpapi::'.length);
+        },
+      },
+    });
+    const encDpapi = storeDpapi.encryptSecret('pk.eyJ1.mapbox.token');
+    assert.ok(encDpapi.startsWith('enc:dpapi:'));
+    assert.deepEqual(storeDpapi.decryptSecret(encDpapi), { value: 'pk.eyJ1.mapbox.token', wasPlaintext: false });
+    // 损坏/跨机 DPAPI 密文应安全置空不抛错
+    const corrupt = storeDpapi.decryptSecret(`enc:dpapi:${Buffer.from('wrong-machine').toString('base64')}`);
+    assert.equal(corrupt.value, '');
+    assert.equal(corrupt.failed, true);
+
+    // 3. 测试旧版明文 settings.json 读取时自动迁移为密文落盘
+    const legacyFile = path.join(tmpDir, 'settings.json');
+    fs.writeFileSync(
+      legacyFile,
+      JSON.stringify({
+        general: { proxy: { enabled: true, url: 'http://127.0.0.1:7890', username: 'u', password: 'plain-proxy-pw' } },
+        mapServices: {
+          tianditu: { enabled: true, token: 'plain-tdt-tk', verified: true },
+          mapbox: { enabled: true, token: 'plain-mapbox-tk', style: 'streets-v11' },
+        },
+      }),
+      'utf8'
+    );
+    const runtime = { lastOpenedFolder: '', layoutLocked: false };
+    const inst = storeDpapi.createSettingsStore({ rootDir: tmpDir, runtime });
+    const loaded = inst.loadSettings();
+    assert.equal(loaded.mapServices.tianditu.token, 'plain-tdt-tk');
+    assert.equal(loaded.mapServices.mapbox.token, 'plain-mapbox-tk');
+    assert.equal(loaded.general.proxy.password, 'plain-proxy-pw');
+
+    const diskAfter = JSON.parse(fs.readFileSync(legacyFile, 'utf8'));
+    assert.ok(diskAfter.mapServices.tianditu.token.startsWith('enc:dpapi:'));
+    assert.ok(diskAfter.mapServices.mapbox.token.startsWith('enc:dpapi:'));
+    assert.ok(diskAfter.general.proxy.password.startsWith('enc:dpapi:'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('track-worker parseTrackFileAsync parses GPX in worker_threads off the main thread', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-track-worker-'));
   try {
