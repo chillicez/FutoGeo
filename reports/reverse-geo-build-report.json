@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-25T16:21:28.242Z",
-  "durationMs": 43234,
+  "generatedAt": "2026-12-25T17:44:36.634Z",
+  "durationMs": 40838,
   "only": [
     "CN",
     "JP",
@@ -14,7 +14,7 @@
     "countries": 31,
     "shards": 72,
     "features": 109610,
-    "bytes": 34429025,
+    "bytes": 34475182,
     "byCountry": {
       "CN": {
         "features": 3243,
@@ -27,7 +27,7 @@
       },
       "JP": {
         "features": 1765,
-        "bytes": 1110016,
+        "bytes": 1140463,
         "levels": {
           "admin1": 47,
           "admin2": 1718
@@ -35,7 +35,7 @@
       },
       "KR": {
         "features": 245,
-        "bytes": 120799,
+        "bytes": 136509,
         "levels": {
           "admin1": 17,
           "admin2": 228
@@ -282,8 +282,8 @@
       }
     }
   },
-  "totalBytes": 34546714,
-  "manifestBytes": 117689,
+  "totalBytes": 34593945,
+  "manifestBytes": 118763,
   "details": {
     "CN": {
       "admin1": 34,

@@ -520,12 +520,13 @@ function buildJP({ outDir, enricher }) {
   });
 }
 
-function buildKR({ outDir }) {
+function buildKR({ outDir, enricher }) {
   return buildGbCountry({
     cc: 'KR',
     gb1: 'gb-KOR-ADM1.geojson',
     gb2: 'gb-KOR-ADM2.geojson',
     outDir,
+    enrichAdmin2: enricher ? (list) => enricher.enrichKrAdmin2(list) : null,
     admin1Name: (en, i) => {
       const info = config.KR_ADMIN1[en];
       const names = {
@@ -957,7 +958,7 @@ async function main() {
     details.JP = res.detail;
   }
   if (args.only.includes('KR')) {
-    const res = buildKR({ outDir });
+    const res = buildKR({ outDir, enricher });
     countries.KR = { group: 'KR', shards: res.shards, detail: res.detail };
     details.KR = res.detail;
   }

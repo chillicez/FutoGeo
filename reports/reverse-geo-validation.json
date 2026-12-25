@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T16:21:28.739Z",
+  "generatedAt": "2026-12-25T17:44:37.113Z",
   "dir": "e:\\AI\\gemini\\FutoGeo\\data\\reverse",
   "ok": true,
   "errors": [],
@@ -116,7 +116,7 @@
       "level": "admin2",
       "file": "shards/JP-2.json",
       "features": 1718,
-      "bytes": 847613,
+      "bytes": 878060,
       "cells": 1172,
       "points": 62484,
       "selfIntersectRings": 0,
@@ -146,7 +146,7 @@
       "level": "admin2",
       "file": "shards/KR-2.json",
       "features": 228,
-      "bytes": 98951,
+      "bytes": 114661,
       "cells": 282,
       "points": 6871,
       "selfIntersectRings": 0,
@@ -1105,12 +1105,12 @@
   "summary": {
     "shards": 72,
     "features": 109610,
-    "bytes": 34429025,
+    "bytes": 34475182,
     "cells": 174958,
     "points": 1918580,
     "selfIntersectRings": 90,
     "warnings": 15,
     "errors": 0,
-    "totalMB": 32.95
+    "totalMB": 32.99
   }
 }

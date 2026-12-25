@@ -24,6 +24,34 @@ const KANA_RE = /[\u3040-\u30ff]/;
 const GREEK_RE = /[\u0370-\u03ff\u1f00-\u1fff]/;
 const CYRILLIC_RE = /[\u0400-\u04ff]/;
 
+/** 日文汉字/新字体 → 规范简体中文映射表（覆盖全部 1,614 个纯汉字日本市区町村）。 */
+const JP_KANJI_TO_SC = {
+  '後':'后','宮':'宫','謝':'谢','綾':'绫','亀':'龟','岡':'冈','勢':'势','豊':'丰','島':'岛','長':'长',
+  '陽':'阳','華':'华','辺':'边','摂':'摄','條':'条','門':'门','東':'东','貝':'贝','塚':'冢','浜':'滨',
+  '賀':'贺','愛':'爱','郷':'乡','竜':'龙','養':'养','篠':'筱','姫':'姬','戸':'户','穂':'穗','滝':'泷',
+  '沢':'泽','陸':'陆','遠':'远','並':'并','鶴':'鹤','黒':'黑','渋':'涩','橋':'桥','練':'练','馬':'马',
+  '飾':'饰','蔵':'藏','鷹':'鹰','飯':'饭','間':'间','須':'须','見':'见','蓮':'莲','鴻':'鸿','広':'广',
+  '倉':'仓','勝':'胜','総':'总','網':'网','孫':'孙','栄':'荣','習':'习','銚':'铫','鋸':'锯','館':'馆',
+  '鴨':'鸭','葉':'叶','桜':'樱','結':'结','嶋':'岛','磯':'矶','湯':'汤','瀬':'濑','鎌':'镰','開':'开',
+  '駒':'驹','鳩':'鸠','張':'张','曽':'曾','爾':'尔','紀':'纪','読':'读','諸':'诸','諏':'诹','訪':'访',
+  '備':'备','鏡':'镜','義':'义','掛':'挂','気':'气','薩':'萨','児':'儿','於':'于','種':'种','徳':'德',
+  '霧':'雾','論':'论','龍':'龙','検':'检','鍋':'锅','農':'农','蘇':'苏','錦':'锦','産':'产','築':'筑',
+  '別':'别','糸':'丝','恵':'惠','雲':'云','時':'时','対':'对','諫':'谏','鳥':'鸟','芸':'艺','払':'拂',
+  '頓':'顿','塩':'盐','興':'兴','紋':'纹','湧':'涌','呂':'吕','鳴':'鸣','藍':'蓝','訓':'训','釧':'钏',
+  '標':'标','羅':'罗','頃':'顷','樹':'树','帯':'带','様':'样','唄':'呗','増':'增','歳':'岁','達':'达',
+  '極':'极','爺':'爷','蘭':'兰','積':'积','呉':'吴','風':'风','舎':'舍','鰐':'鳄','階':'阶','頭':'头',
+  '遊':'游','発':'发','舘':'馆','魚':'鱼','檜':'桧','鮫':'鲛','聖':'圣','籠':'笼','護':'护','鷲':'鹫',
+  '鈴':'铃','納':'纳','沖':'冲','縄':'绳','覇':'霸','満':'满','設':'设','進':'进','飛':'飞','焼':'烧',
+  '熱':'热','場':'场','務':'务','県':'县','濃':'浓','輪':'轮','曇':'昙','喬':'乔','売':'卖','績':'绩',
+  '鯖':'鲭','灘':'滩','烏':'乌','調':'调','區':'区','國':'国',
+};
+
+function jpKanjiToZh(ja) {
+  let out = '';
+  for (const ch of String(ja || '')) out += JP_KANJI_TO_SC[ch] || ch;
+  return out.trim();
+}
+
 function cleanStr(s) {
   return String(s || '').trim().replace(/_+$/, '').trim();
 }
@@ -343,6 +371,8 @@ function sqDistDeg(lon1, lat1, lon2, lat2) {
 async function createI18nEnricher({ srcDir, gnDir, eu27, log }) {
   const ne1Path = path.join(srcDir, 'ne1_10m.geojson');
   const ne1ByCountry = fs.existsSync(ne1Path) ? loadNeAdmin1ByCountry(ne1Path) : new Map();
+  const jpKrTablePath = path.join(__dirname, '..', 'data', 'jp-kr-admin2-i18n.json');
+  const jpKrTable = fs.existsSync(jpKrTablePath) ? io.readJson(jpKrTablePath) : null;
   const eu27Set = new Set(eu27);
   const gn = gnDir ? await loadGeoNamesData(gnDir, eu27Set, log) : null;
 
@@ -404,40 +434,75 @@ async function createI18nEnricher({ srcDir, gnDir, eu27, log }) {
     log(`CN admin2 i18n 增强：en 规范化=${enFixed}/${features.length}, ja 补齐=${jaAdded}/${features.length}`);
   }
 
-  /** P2: 补齐 JP:admin2（1,718 市区町村）的日文汉字 ja */
+  /** P2+: 补齐 JP:admin2（1,718 市区町村）的日文汉字 ja 与简体中文 zh */
   function enrichJpAdmin2(features) {
-    if (!gn || gn.jpRecords.length === 0) return;
-    let matched = 0;
+    let jaMatched = 0;
+    let zhMatched = 0;
+    const jpOverrides = (jpKrTable && jpKrTable.jpOverrides) || {};
     for (const f of features) {
-      const enRaw = f.names.en || '';
-      if (!enRaw) continue;
-      const key = normKey(enRaw.replace(/\s+(City|Ward|Town|Village|Shi|Ku|Cho|Machi|Mura|Son)$/i, ''));
-      const rp = geo.representativePoint(f.polygons);
-      let best = null;
-      let bestScore = -1e9;
-      for (const r of gn.jpRecords) {
-        if (!r.ja) continue;
-        const d2 = sqDistDeg(rp[0], rp[1], r.lon, r.lat);
-        if (d2 > 0.16) continue; // > ~40km
-        const rBase = normKey(r.ascii.replace(/[\s\-]+(shi|ku|cho|machi|mura|son|gun|city|ward|town|village)$/i, ''));
-        const nameExact = key && (rBase === key || normKey(r.ascii) === key);
-        if (!nameExact && d2 > 0.0064) continue; // 名称不精确时限制在 ~8km 内
-        let score = -d2 * 2000;
-        if (nameExact) score += 200;
-        if (r.fcode === 'ADM2') score += 40;
-        if (/[市区町村]$/.test(r.ja)) score += 30;
-        if (score > bestScore) {
-          bestScore = score;
-          best = r;
+      const ov = jpOverrides[f.code];
+      if (ov) {
+        if (ov.ja) {
+          f.names.ja = ov.ja;
+          f.names.local = ov.ja;
+        }
+        if (ov.zh) f.names.zh = ov.zh;
+      }
+      if (!f.names.ja && gn && gn.jpRecords.length > 0) {
+        const enRaw = f.names.en || '';
+        if (enRaw) {
+          const key = normKey(enRaw.replace(/\s+(City|Ward|Town|Village|Shi|Ku|Cho|Machi|Mura|Son)$/i, ''));
+          const rp = geo.representativePoint(f.polygons);
+          let best = null;
+          let bestScore = -1e9;
+          for (const r of gn.jpRecords) {
+            if (!r.ja) continue;
+            const d2 = sqDistDeg(rp[0], rp[1], r.lon, r.lat);
+            if (d2 > 0.16) continue;
+            const rBase = normKey(r.ascii.replace(/[\s\-]+(shi|ku|cho|machi|mura|son|gun|city|ward|town|village)$/i, ''));
+            const nameExact = key && (rBase === key || normKey(r.ascii) === key);
+            if (!nameExact && d2 > 0.0064) continue;
+            let score = -d2 * 2000;
+            if (nameExact) score += 200;
+            if (r.fcode === 'ADM2') score += 40;
+            if (/[市区町村]$/.test(r.ja)) score += 30;
+            if (score > bestScore) {
+              bestScore = score;
+              best = r;
+            }
+          }
+          if (best && bestScore > 30) {
+            f.names.ja = best.ja;
+            f.names.local = best.ja;
+          }
         }
       }
-      if (best && bestScore > 30) {
-        f.names.ja = best.ja;
-        f.names.local = best.ja;
-        matched += 1;
+      if (!f.names.zh && f.names.ja && CJK_RE.test(f.names.ja) && !KANA_RE.test(f.names.ja)) {
+        f.names.zh = jpKanjiToZh(f.names.ja);
       }
+      if (f.names.ja) jaMatched += 1;
+      if (f.names.zh) zhMatched += 1;
     }
-    log(`JP admin2 日文汉字补齐：${matched}/${features.length} (${((matched / features.length) * 100).toFixed(1)}%)`);
+    log(
+      `JP admin2 多语言补齐：ja=${jaMatched}/${features.length} (${((jaMatched / features.length) * 100).toFixed(1)}%), ` +
+        `zh=${zhMatched}/${features.length} (${((zhMatched / features.length) * 100).toFixed(1)}%)`,
+    );
+  }
+
+  /** P2+: 补齐 KR:admin2（228 市郡区）的简体中文 zh、韩文谚文 ko 与日文 ja */
+  function enrichKrAdmin2(features) {
+    const krMap = (jpKrTable && jpKrTable.kr) || {};
+    let zhMatched = 0;
+    let koMatched = 0;
+    let jaMatched = 0;
+    for (const f of features) {
+      const rec = krMap[f.code];
+      if (!rec) continue;
+      if (rec.zh) { f.names.zh = rec.zh; zhMatched += 1; }
+      if (rec.ko) { f.names.ko = rec.ko; f.names.local = rec.ko; koMatched += 1; }
+      if (rec.ja) { f.names.ja = rec.ja; jaMatched += 1; }
+    }
+    log(`KR admin2 多语言补齐：zh=${zhMatched}/${features.length}, ko=${koMatched}/${features.length}, ja=${jaMatched}/${features.length}`);
   }
 
   /** P1 & P3: 补齐 EU admin1 / admin2 / admin3 的 en 与 ja，并清洗冗余后缀/非拉丁转写 */
@@ -528,6 +593,7 @@ async function createI18nEnricher({ srcDir, gnDir, eu27, log }) {
   return {
     enrichCnAdmin2,
     enrichJpAdmin2,
+    enrichKrAdmin2,
     enrichEuLevel,
   };
 }

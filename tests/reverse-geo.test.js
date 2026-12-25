@@ -282,9 +282,9 @@ function query(lat, lon, options = {}) {
 realTest('产物清单：schema / WGS-84 / 来源许可 / 统计 / 无 bd09 标记', () => {
   assert.equal(manifest.schema, 'futogeo-reverse-manifest-v1');
   assert.equal(manifest.defaultCrs, 'wgs84');
-  assert.equal(manifest.sources.length, 5);
+  assert.equal(manifest.sources.length, 7);
   const ids = manifest.sources.map((s) => s.id);
-  for (const id of ['geoboundaries', 'gisco-nuts', 'gisco-lau', 'natural-earth', 'datav-reference']) {
+  for (const id of ['geoboundaries', 'gisco-nuts', 'gisco-lau', 'natural-earth', 'datav-reference', 'geonames-i18n', 'wikipedia-i18n']) {
     assert.ok(ids.includes(id), `缺少来源 ${id}`);
   }
   for (const s of manifest.sources) {
@@ -370,11 +370,12 @@ realTest('JP：都道府县 / 市区町村与日语名称', () => {
   assert.equal(tokyo.accuracy, 'exact');
   assert.equal(tokyo.country.name, '日本');
   assert.equal(tokyo.admin1.name, '东京都');
-  assert.ok(tokyo.admin2 && tokyo.admin2.name === '杉並区');
+  assert.equal(tokyo.admin2.name, '杉并区');
 
   const tokyoJa = query(35.6762, 139.6503, { lang: 'ja' });
   assert.equal(tokyoJa.country.name, '日本');
   assert.equal(tokyoJa.admin1.name, '東京都');
+  assert.equal(tokyoJa.admin2.name, '杉並区');
 
   const osaka = query(34.6937, 135.5023);
   assert.equal(osaka.admin1.name, '大阪府');
@@ -393,7 +394,8 @@ realTest('KR：特别市/广域市与市郡区', () => {
   assert.equal(seoul.accuracy, 'exact');
   assert.equal(seoul.country.name, '韩国');
   assert.equal(seoul.admin1.name, '首尔特别市');
-  assert.equal(seoul.admin2.name, 'Jongno-gu');
+  assert.equal(seoul.admin2.name, '钟路区');
+  assert.equal(seoul.admin2.names.ko, '종로구');
 
   const busan = query(35.1796, 129.0756);
   assert.equal(busan.admin1.name, '釜山广域市');
@@ -584,9 +586,15 @@ realTest('语言偏好与缓存键：zh / en / ja 输出及量化缓存键', () 
   assert.equal(ja.country.name, '中国');
   assert.equal(ja.admin1.name, '北京市');
 
-  // 英/日文增强回归：日本市区町村汉字、美/韩/欧不泄露简体中文、中国地级市干净英文
+  // 英/日/中增强回归：日本市区町村中/日文、韩国市郡区中/韩/日文、美/韩/欧不泄露简体中文、中国地级市干净英文
+  const shibuyaZh = query(35.6595, 139.7004, { lang: 'zh' });
+  assert.equal(shibuyaZh.display, '日本 · 东京都 · 涩谷区');
   const shibuyaJa = query(35.6595, 139.7004, { lang: 'ja' });
   assert.equal(shibuyaJa.display, '日本 · 東京都 · 渋谷区');
+  const seoulZh = query(37.5796, 126.977, { lang: 'zh' });
+  assert.equal(seoulZh.display, '韩国 · 首尔特别市 · 钟路区');
+  const seoulJa = query(37.5796, 126.977, { lang: 'ja' });
+  assert.equal(seoulJa.display, '韓国 · ソウル特別市 · 鐘路区');
   const nyJa = query(40.758, -73.9855, { lang: 'ja' });
   assert.equal(nyJa.country.name, 'アメリカ');
   assert.equal(nyJa.admin1.name, 'ニューヨーク州');

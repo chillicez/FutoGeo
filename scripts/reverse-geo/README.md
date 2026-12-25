@@ -33,8 +33,10 @@ npm test
 | geoBoundaries gbOpen（CN ADM1/ADM3、JP/KR/US ADM1/ADM2） | 逐国不同（CN/JP ODbL 1.0、KR CC BY 3.0、US Public Domain） | 中国省/区县（省级与地级由 ADM3 按归属融合，规避 GB CHN ADM1 边界缺陷）、日本都道府县/市区町村、韩国市道/市郡区、美国州/县 |
 | Eurostat GISCO NUTS 2021 1:10M | CC BY 4.0 | EU 一级/二级行政区 |
 | Eurostat GISCO LAU 2021 1:1M | CC BY 4.0 | EU 市镇（LAU），EU 27 国全部到 LAU 级 |
-| Natural Earth 1:10m admin 0 / admin 1 | Public Domain | 其余全球区域国家级 + 一级行政区兜底、多语言国名 |
+| Natural Earth 1:10m admin 0 / admin 1 | Public Domain | 其余全球区域国家级 + 一级行政区兜底、多语言国名、EU 一级行政区英/日文补全 |
 | 阿里云 DataV.GeoAtlas | 未声明开放许可 | 仅作中国地级市/区县名称、代码、归属参考；其 GCJ-02 参考多边形在构建期显式转换为 WGS-84，仅用于港澳分区与 2 个无 ADM3 数据的不设区地级市兜底 |
+| GeoNames（`allCountries` / `cities15000` / `alternateNamesV2`） | CC BY 4.0 | 构建期离线多语言名称增强：CN 地级市日文、JP 市区町村日文汉字、KR 市郡区韩文谚文、EU 行政区与主要城市英/日文 |
+| Wikipedia 跨语言链接（`ko` / `ja` / `en`） | CC BY-SA 4.0 | 固化在 `scripts/reverse-geo/data/jp-kr-admin2-i18n.json` 的静态权威对照表：韩国全部 228 个市郡区中文/韩文/日文名、日本 104 个含假名及缺失市区町村的中文/日文名 |
 
 - 库内坐标统一 **WGS-84**；GCJ-02 只在构建期（DataV 参考）或查询入口 `crs:'gcj02'` 显式转换；**BD-09（bd09/baidu）一律拒绝**。
 - 每个来源的 `license` / `attribution` / `sourceFiles`（文件字节数与 SHA-256）写入 `manifest.json`，校验器强制检查。
@@ -63,7 +65,14 @@ shards/
 ### 当前统计（全量构建）
 
 - 国家/地区分片 31 个（CN/JP/KR/US + EU 27）+ GLOBAL 2 个，共 72 个分片、**109,610 条要素**、1,918,580 个顶点。
-- 产物体积 **32.6 MB**（分片 32.49 MB + manifest 0.12 MB），其中 EU 约 21 MB（FR 6.44 MB / DE 2.26 MB / ES 1.62 MB / IT 1.55 MB），GLOBAL 兜底 7.16 MB，CN 3.45 MB，US 2.19 MB，JP 0.9 MB，KR 0.1 MB。
+- 产物体积 **32.99 MB**（分片 32.88 MB + manifest 0.12 MB），其中 EU 约 18.8 MB（FR 6.46 MB / DE 2.31 MB / ES 1.64 MB / IT 1.57 MB / EL 1.45 MB），GLOBAL 兜底 7.10 MB，CN 3.45 MB，US 2.19 MB，JP 1.09 MB，KR 0.13 MB。
+- 多语言覆盖：
+  - **全球国家 / 一级**：`zh` 100%、`en` 100%、`ja` 99.8%–100%。
+  - **中国（CN）**：省级 `zh`/`en`/`ja` 100%；地级市 `zh`/`en` 100%（已去 `shi` 后缀并补齐港澳 26 区标准英文名）、`ja` 56.3%；区县 `zh`/`en` 100%。
+  - **日本（JP）**：都道府县 47 条与市区町村 1,718 条均实现 **`zh` 100% / `ja` 100% / `en` 100%**（如 `东京都 · 涩谷区` / `東京都 · 渋谷区` / `Tokyo · Shibuya`）。
+  - **韩国（KR）**：市道 17 条与市郡区 228 条均实现 **`zh` 100% / `ko` 100% / `en` 100%**，日文 `ja` 一级 100%、二级 91.2%（如 `首尔特别市 · 钟路区` / `ソウル特別市 · 鐘路区`）。
+  - **美国（US）**：州/属地 `zh`/`en`/`ja` 100%；县 `en` 100%。
+  - **欧盟（EU 27）**：一级 `en` 96.9% / `ja` 94.1%；二级 `en` 61.3% / `ja` 34.9%；LAU 清洗德语行政后缀并对希腊/保加利亚非拉丁名做拉丁转写，欧洲主要城市补齐 `en`/`ja`。
 - 校验：`errors=0`，`warnings=15`（90 个环在简化+坐标量化后存在自交，全部为告警不阻塞，供后续排查）。
 
 ## 4. 查询模块
@@ -89,7 +98,7 @@ reverseGeocode(index, 39.9042, 116.4074, { crs: 'bd09' });           // ok:false
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
-| `lang` | `'zh'` | `zh` / `en` / `ja`，其余按 `zh`；名称回退链 `lang → zh → en → local → ja → ko` |
+| `lang` | `'zh'` | `zh` / `en` / `ja`，其余按 `zh`；按语种独立回退：`zh → en → local → ja → ko`、`en → local → zh → ja → ko`、`ja → en → local → zh → ko`（`CN` 下 `ja` 优先回退 `zh` 再回退 `en`），避免向英/日语输出泄露简体中文 |
 | `crs` | `'wgs84'` | `wgs84` 或 `gcj02`（函数内显式转换）；`bd09`/`baidu` 返回 `FORBIDDEN_CRS` |
 | `snapMeters` | `1500` | 边界/缝隙兜底：同父级内找最近边界的最大距离 |
 | `countryFallbackMeters` | `10000` | 国家层未命中时找最近国家的最大距离 |
@@ -113,12 +122,12 @@ reverseGeocode(index, 39.9042, 116.4074, { crs: 'bd09' });           // ok:false
 - 日本/韩国/美国：geoBoundaries ADM1 + ADM2，ADM2 用代表点匹配 ADM1 归属（40km 最近兜底），跳过无名称要素（JP 24 条）。
 - EU：逐国层级映射见 `config.js` `EU_LEVELS`（如 DE/FR/BE 一级=NUTS1，IT/ES/PL/SE 等一级=NUTS2，CZ/FI/RO 等一级=NUTS3；FR 一级额外含 NUTS2 `FRY` 并剔除 RUP）；单一 NUTS3 国家（CY/LU）保留该要素作为一级行政区以保证 LAU 的 parent 链；LAU 归属用代表点在父级索引中查找，20km 最近兜底。
 - 全球：Natural Earth 10m admin0/admin1；跳过 13 个非 ISO 实体（北塞浦路斯、联合国缓冲区、索马里兰、关塔那摩、泽凯利亚、亚克罗提利、锡亚琴冰川、南巴塔哥尼亚冰原、比尔泰维勒、威克岛、巴霍努埃沃、塞拉尼利亚、黄岩岛），港澳台归并 CN；跨度 <6°（admin0）/<3°（admin1）的小要素不简化，避免小岛/半岛被丢弃。
+- 多语言增强（`lib/i18n-enrich.js`）：构建期完全离线运行，组合 Natural Earth 10m、静态权威表 `data/jp-kr-admin2-i18n.json`（日韩二级行政区）与可选的本地 GeoNames 原始文件，完成日文纯汉字转简体中文、CN 地级市英文清洗、EU LAU 后缀清洗与希腊/西里尔转写；未提供本地 GeoNames 目录时自动优雅降级。
 - 简化与量化：`mapshaper -simplify percent% keep-shapes`（拓扑保持），坐标量化 4 位（约 11m）或 3 位（约 111m）。
 
 ## 6. 已知限制
 
 - 极小飞地 Campione d'Italia（意大利在瑞士境内的飞地，1.6 km²）因 Natural Earth 10m 国界未挖洞，会解析为「瑞士 · 提契诺州」；同类极微小飞地可能不精确。
-- 日本市区町村、韩国市郡区的二级名称为源数据拉丁转写（如 `Suginami`、`Jongno-gu`），源数据未提供汉字/假名/谚文名称；都道府县/市道一级名称支持 `zh`/`ja`。
 - 台湾地区仅有省级（台湾省）多边形，无县市细分。
+- EU 三级（95,194 个 LAU 市镇）仅对主要城市补齐 `en`/`ja`，其余小市镇在 `en`/`ja` 模式下回退拉丁转写或当地原名。
 - 校验告警的 90 个自交环来自简化与坐标量化，仅影响极少数边界像素级判定，通常由 `boundary_snap` 兜底。
-- 在线兜底（离线未命中且用户开启时调用现有受限速/代理保护的服务）与 Electron 集成按约定本阶段不实现。

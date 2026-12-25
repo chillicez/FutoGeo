@@ -1,7 +1,7 @@
 {
   "schema": "futogeo-reverse-manifest-v1",
   "version": 1,
-  "generatedAt": "2026-12-25T16:21:28.242Z",
+  "generatedAt": "2026-12-25T17:44:36.634Z",
   "defaultCrs": "wgs84",
   "crsNotes": {
     "wgs84": "库内所有坐标与空间判定均为 WGS-84（与相机 EXIF / GPX 一致）。",
@@ -54,6 +54,24 @@
       "licenseUrl": "",
       "usedFor": "CN 地级市/区县中文名、行政区划代码与归属关系；港澳分区及不设区地级市兜底多边形",
       "attribution": "行政区划名称、代码及港澳/不设区地级市兜底几何参考 DataV.GeoAtlas；其余几何来源为 geoBoundaries"
+    },
+    {
+      "id": "geonames-i18n",
+      "name": "GeoNames (allCountries / cities15000 / alternateNamesV2)",
+      "url": "https://www.geonames.org/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "usedFor": "构建期离线多语言名称补全（CN 地级市日文、JP 市区町村汉字、KR 市郡区谚文、EU 行政区与主要城市英/日文）",
+      "attribution": "Multilingual place names derived from GeoNames (https://www.geonames.org/), CC BY 4.0"
+    },
+    {
+      "id": "wikipedia-i18n",
+      "name": "Wikipedia 跨语言链接（ko / ja / en）",
+      "url": "https://www.wikipedia.org/",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "usedFor": "静态权威对照表 scripts/reverse-geo/data/jp-kr-admin2-i18n.json：韩国 228 个市郡区与日本 104 个含假名/缺失市区町村的中文/日文名称",
+      "attribution": "Japanese and Korean admin2 localized names from Wikipedia contributors, CC BY-SA 4.0"
     }
   ],
   "sourceFiles": [
@@ -2425,8 +2443,8 @@
         "admin2": {
           "file": "shards/JP-2.json",
           "count": 1718,
-          "bytes": 847613,
-          "sha256": "350c3319b170ad909e53567c373fda9021735b45c53ea97d9f01950a469a5718",
+          "bytes": 878060,
+          "sha256": "c37487287ca064e9adb80b54abe6e021eee3f23592f97b32b99433e31569b539",
           "cell": 0.25,
           "coordScale": 10000
         }
@@ -2467,8 +2485,8 @@
         "admin2": {
           "file": "shards/KR-2.json",
           "count": 228,
-          "bytes": 98951,
-          "sha256": "b22942df73ec198d2122e21f12ea79734bb387db54b8c1a29d87915b195baa3d",
+          "bytes": 114661,
+          "sha256": "1f2a69a8523a99d4603f2f6f9bcdb1db7245b9f35aaec89945d1be74b90ffd0a",
           "cell": 0.25,
           "coordScale": 10000
         }
@@ -3874,7 +3892,7 @@
     "countries": 31,
     "shards": 72,
     "features": 109610,
-    "bytes": 34429025,
+    "bytes": 34475182,
     "byCountry": {
       "CN": {
         "features": 3243,
@@ -3887,7 +3905,7 @@
       },
       "JP": {
         "features": 1765,
-        "bytes": 1110016,
+        "bytes": 1140463,
         "levels": {
           "admin1": 47,
           "admin2": 1718
@@ -3895,7 +3913,7 @@
       },
       "KR": {
         "features": 245,
-        "bytes": 120799,
+        "bytes": 136509,
         "levels": {
           "admin1": 17,
           "admin2": 228

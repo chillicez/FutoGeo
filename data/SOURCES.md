@@ -78,8 +78,12 @@ CC BY-SA 4.0 许可证全文：https://creativecommons.org/licenses/by-sa/4.0/
 | geoBoundaries gbOpen（CN ADM1/ADM3、JP/KR/US ADM1/ADM2） | 逐国不同：CN/JP ODbL 1.0、KR CC BY 3.0、US Public Domain (US Census) | 中国省/地级/区县（省与地级由 ADM3 融合）、日本都道府县/市区町村、韩国市道/市郡区、美国州/县 |
 | Eurostat GISCO NUTS 2021 1:10M | CC BY 4.0 | EU 一级/二级行政区 |
 | Eurostat GISCO LAU 2021 1:1M | CC BY 4.0 | EU 27 国市镇（LAU） |
-| Natural Earth 1:10m admin 0 / admin 1 | Public Domain | 其余全球区域国家与一级行政区兜底、多语言国名 |
+| Natural Earth 1:10m admin 0 / admin 1 | Public Domain | 其余全球区域国家与一级行政区兜底、多语言国名、EU 一级行政区英/日文补全 |
 | 阿里云 DataV.GeoAtlas | 未声明开放许可 | 中国地级市/区县名称、代码、归属参考；其 GCJ-02 参考多边形仅构建期转换为 WGS-84 后用于港澳分区与 2 个不设区地级市兜底 |
+| GeoNames（`allCountries` / `cities15000` / `alternateNamesV2`） | CC BY 4.0 | 构建期离线多语言名称增强（CN 地级市日文、JP 市区町村日文汉字、KR 市郡区韩文谚文、EU 行政区与主要城市英/日文） |
+| Wikipedia 跨语言链接（`ko` / `ja` / `en`） | CC BY-SA 4.0 | 静态权威对照表 `scripts/reverse-geo/data/jp-kr-admin2-i18n.json`：韩国全部 228 个市郡区与日本 104 个含假名/缺失市区町村的中文/日文名 |
+
+当前覆盖与规模：共 72 个分片（31 个精细国家/地区 + GLOBAL 2 层）、109,610 条要素、约 32.99 MB。多语言方面，全球国家与一级行政区、中国省级/地级市、日本都道府县与全部 1,718 个市区町村（`zh`/`ja`/`en` 100%）、韩国市道与全部 228 个市郡区（`zh`/`ko`/`en` 100%、`ja` 91.2%）、美国州级均已完整支持中/英/日文返回；欧盟一级/二级及主要城市已补齐英/日文并清洗德语/希腊语/西里尔文展示。
 
 约定：
 

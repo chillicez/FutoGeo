@@ -263,6 +263,24 @@ const SOURCES = [
     usedFor: 'CN 地级市/区县中文名、行政区划代码与归属关系；港澳分区及不设区地级市兜底多边形',
     attribution: '行政区划名称、代码及港澳/不设区地级市兜底几何参考 DataV.GeoAtlas；其余几何来源为 geoBoundaries',
   },
+  {
+    id: 'geonames-i18n',
+    name: 'GeoNames (allCountries / cities15000 / alternateNamesV2)',
+    url: 'https://www.geonames.org/',
+    license: 'CC BY 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    usedFor: '构建期离线多语言名称补全（CN 地级市日文、JP 市区町村汉字、KR 市郡区谚文、EU 行政区与主要城市英/日文）',
+    attribution: 'Multilingual place names derived from GeoNames (https://www.geonames.org/), CC BY 4.0',
+  },
+  {
+    id: 'wikipedia-i18n',
+    name: 'Wikipedia 跨语言链接（ko / ja / en）',
+    url: 'https://www.wikipedia.org/',
+    license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    usedFor: '静态权威对照表 scripts/reverse-geo/data/jp-kr-admin2-i18n.json：韩国 228 个市郡区与日本 104 个含假名/缺失市区町村的中文/日文名称',
+    attribution: 'Japanese and Korean admin2 localized names from Wikipedia contributors, CC BY-SA 4.0',
+  },
 ];
 
 module.exports = {
