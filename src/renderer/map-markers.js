@@ -459,8 +459,9 @@ function getMapStateSnapshot() {
   const center = fromProviderLatLng(mapProvider, map.getCenter());
   return {
     providerId: mapProvider.id,
-    layerType: mapLayerType,
-    center,
+    layer: mapLayerType,
+    latitude: center.latitude,
+    longitude: center.longitude,
     zoom: map.getZoom(),
   };
 }
@@ -669,10 +670,13 @@ async function initMap() {
 
   let initialCenter;
   let initialZoom;
-  if (saved) {
+  const savedLat = Number(saved?.latitude ?? saved?.center?.latitude);
+  const savedLng = Number(saved?.longitude ?? saved?.center?.longitude);
+  if (saved && Number.isFinite(savedLat) && Number.isFinite(savedLng)) {
     mapProvider = getProvider(saved.providerId);
-    mapLayerType = saved.layerType === 'street' ? 'street' : 'satellite';
-    initialCenter = saved.center;
+    const savedLayer = saved.layer ?? saved.layerType;
+    mapLayerType = savedLayer === 'street' ? 'street' : 'satellite';
+    initialCenter = { latitude: savedLat, longitude: savedLng };
     initialZoom = Math.min(mapProvider.maxZoom, Math.max(mapProvider.minZoom, Number(saved.zoom) || MAP_DEFAULT_ZOOM));
     homeView = { latitude: initialCenter.latitude, longitude: initialCenter.longitude, zoom: initialZoom };
   } else {

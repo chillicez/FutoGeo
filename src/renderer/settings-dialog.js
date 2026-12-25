@@ -106,12 +106,15 @@ async function clearPreviewCache() {
   if (els.clearCacheBtn) els.clearCacheBtn.disabled = true;
   try {
     const result = await api.clearPreviewCache();
-    if (els.cacheStatus) {
-      els.cacheStatus.textContent = result?.ok
-        ? `已清理 ${result.removed || 0} 项缓存`
-        : '清理失败';
+    if (!result?.ok) {
+      const errMsg = result?.error || '清理失败';
+      if (els.cacheStatus) els.cacheStatus.textContent = errMsg;
+      showToast(errMsg, 'warning', 3200);
+      return;
     }
-    if (result?.ok) showToast(`已清理 ${result.removed || 0} 项预览缓存`, 'success', 2600);
+    const removed = Number(result.removed) || 0;
+    refreshCacheStatsUI();
+    showToast(`已清理 ${removed} 项预览缓存`, 'success', 2600);
   } catch (error) {
     if (els.cacheStatus) els.cacheStatus.textContent = `清理失败：${getErrorMessage(error)}`;
   } finally {
@@ -338,18 +341,30 @@ function collectSettingsForm() {
   };
 }
 
+function stableSerializeSettings(value) {
+  const ignoredKeys = new Set(['lastDialogDir', 'exifToolPath']);
+  const normalizeNode = (node) => {
+    if (Array.isArray(node)) return node.map(normalizeNode);
+    if (node && typeof node === 'object') {
+      const sorted = {};
+      Object.keys(node)
+        .filter((k) => !ignoredKeys.has(k))
+        .sort()
+        .forEach((k) => {
+          sorted[k] = normalizeNode(node[k]);
+        });
+      return sorted;
+    }
+    return node;
+  };
+  return JSON.stringify(normalizeNode(value || {}));
+}
+
 /** 当前草稿与已保存基线是否不同。 */
 function settingsIsDirty(tab) {
   if (!settingsDrafts || !settingsBaseline) return false;
-  const differs = (name) => {
-    // lastDialogDir 是内部记住的目录，不属于用户可编辑项，不参与脏检查。
-    const normalize = (value) => {
-      const copy = { ...(value || {}) };
-      delete copy.lastDialogDir;
-      return JSON.stringify(copy);
-    };
-    return normalize(settingsDrafts[name]) !== normalize(settingsBaseline[name]);
-  };
+  const differs = (name) =>
+    stableSerializeSettings(settingsDrafts[name]) !== stableSerializeSettings(settingsBaseline[name]);
   if (tab === 'map') return differs('map');
   if (tab === 'general') return differs('general');
   return differs('map') || differs('general');
@@ -410,17 +425,19 @@ function switchSettingsTab(name) {
 }
 
 function openSettings(initialTab = 'general') {
+  fillSettingsForm(cloneSettings(mapServices || DEFAULT_MAP_SERVICES));
+  fillGeneralSettingsForm(cloneSettings(generalSettings || DEFAULT_GENERAL_SETTINGS));
+  const collectedMap = collectSettingsForm();
+  const collectedGeneral = collectGeneralSettingsForm();
   settingsBaseline = {
-    map: cloneSettings(mapServices || DEFAULT_MAP_SERVICES),
-    general: cloneSettings(generalSettings || DEFAULT_GENERAL_SETTINGS),
+    map: cloneSettings(collectedMap),
+    general: cloneSettings(collectedGeneral),
   };
   settingsDrafts = {
-    map: cloneSettings(settingsBaseline.map),
-    general: cloneSettings(settingsBaseline.general),
+    map: cloneSettings(collectedMap),
+    general: cloneSettings(collectedGeneral),
   };
   activeSettingsTab = '';
-  fillSettingsForm(settingsDrafts.map);
-  fillGeneralSettingsForm(settingsDrafts.general);
   switchSettingsTab(initialTab === 'map' ? 'map' : 'general');
   if (els.settingsOverlay) els.settingsOverlay.hidden = false;
   refreshCacheStatsUI();
@@ -481,11 +498,11 @@ async function resetCurrentSettingsTab() {
 
   if (!settingsDrafts) return;
   if (tab === 'map') {
-    settingsDrafts.map = cloneSettings(DEFAULT_MAP_SERVICES);
-    fillSettingsForm(settingsDrafts.map);
+    fillSettingsForm(cloneSettings(DEFAULT_MAP_SERVICES));
+    settingsDrafts.map = collectSettingsForm();
   } else {
-    settingsDrafts.general = cloneSettings(DEFAULT_GENERAL_SETTINGS);
-    fillGeneralSettingsForm(settingsDrafts.general);
+    fillGeneralSettingsForm(cloneSettings(DEFAULT_GENERAL_SETTINGS));
+    settingsDrafts.general = collectGeneralSettingsForm();
   }
   updateSettingsDirtyUI();
   showToast(`「${label}」已恢复默认值（尚未保存）`, 'success', 2600);
@@ -548,11 +565,11 @@ async function saveSettings() {
       return;
     }
 
-    generalSettings = result.settings?.general || generalDraft;
+    generalSettings = result.settings?.general || result.general || generalDraft;
     configPaths = result.paths || configPaths;
     fillGeneralSettingsForm(generalSettings);
 
-    const savedMap = result.settings?.mapServices || result.settings || mapDraft;
+    const savedMap = result.settings?.mapServices || result.mapServices || mapDraft;
     applyMapServices(savedMap, {
       applyDefaultProvider:
         !previousMap ||

@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 const {
   IMAGE_EXTENSIONS,
   RAW_EXTENSIONS,
@@ -17,6 +17,24 @@ const { normalizePathKey, safeResolveCacheFile } = require('./security');
 const { parseGps, buildExifSummary, validateImageMeta } = require('./metadata');
 const { findSidecarPath, captureXmpSnapshotSync } = require('./gps-writer');
 const { PriorityLoadQueue } = require('../shared/priority-queue');
+
+function isLocalUrlFilePresent(urlStr) {
+  if (typeof urlStr !== 'string' || !urlStr) return false;
+  if (!urlStr.startsWith('file:')) return true;
+  try {
+    return fsSync.existsSync(fileURLToPath(urlStr));
+  } catch {
+    return false;
+  }
+}
+
+function isSnapshotResultUsable(result) {
+  if (!result || typeof result !== 'object') return false;
+  if (!result.thumbnailUrl && !result.previewUrl) return false;
+  if (result.thumbnailUrl && !isLocalUrlFilePresent(result.thumbnailUrl)) return false;
+  if (result.previewUrl && !isLocalUrlFilePresent(result.previewUrl)) return false;
+  return true;
+}
 
 function buildImageSignature(image) {
   let sig = `${image.size}|${image.modifiedAt}`;
@@ -149,8 +167,11 @@ function createFolderLoader({ runtime, settingsStore, exiftool, previewCache, me
       const key = normalizePathKey(image.path);
       scannedKeys.add(key);
       const old = oldByKey.get(key);
-      if (old && old.signature === buildImageSignature(image) && old.result) reused.push(old.result);
-      else changed.push(image);
+      if (old && old.signature === buildImageSignature(image) && isSnapshotResultUsable(old.result)) {
+        reused.push(old.result);
+      } else {
+        changed.push(image);
+      }
     }
     let removed = 0;
     for (const key of oldByKey.keys()) if (!scannedKeys.has(key)) removed += 1;
@@ -231,6 +252,79 @@ function createFolderLoader({ runtime, settingsStore, exiftool, previewCache, me
       previewDir,
       stats: { reused: reused.length, refreshed: processedChanged.length, removed, total: images.length },
     };
+  }
+
+  /**
+   * 增量刷新预扫描：与当前 folderSnapshot 比对，未变化的照片直接以 ready 态复用，
+   * 仅新增或发生变更的文件标记为 loading 交由后台渐进队列读取（不弹阻塞遮罩）。
+   */
+  function prepareIncrementalRefresh(folderPath, scannedImages) {
+    const snapshot =
+      runtime.folderSnapshot && runtime.folderSnapshot.path === normalizePathKey(folderPath)
+        ? runtime.folderSnapshot
+        : null;
+    const oldByKey = new Map();
+    if (snapshot) {
+      for (const image of snapshot.images) oldByKey.set(normalizePathKey(image.path), image);
+    }
+
+    const cacheIndex = previewCache.loadCacheIndexSync();
+    const itemsDir = previewCache.getCacheItemsDir();
+    const scannedKeys = new Set();
+    let reusedCount = 0;
+    let changedCount = 0;
+
+    const placeholders = scannedImages.map((image) => {
+      const key = normalizePathKey(image.path);
+      scannedKeys.add(key);
+      const old = oldByKey.get(key);
+      if (old && old.signature === buildImageSignature(image) && isSnapshotResultUsable(old.result)) {
+        reusedCount += 1;
+        return { ...old.result, loadStatus: 'ready' };
+      }
+
+      changedCount += 1;
+      const ext = path.extname(image.path).toLowerCase();
+      const isRawOrTiff = RAW_EXTENSIONS.has(ext) || TIFF_EXTENSIONS.has(ext);
+      const cached = cacheIndex.entries[key];
+      let thumbnailUrl = null;
+      let previewUrl = null;
+      if (cached && cached.size === image.size && cached.modifiedAt === image.modifiedAt && cached.thumbFile) {
+        const thumbPath = safeResolveCacheFile(itemsDir, cached.thumbFile);
+        if (thumbPath && fsSync.existsSync(thumbPath)) thumbnailUrl = pathToFileURL(thumbPath).href;
+        if (isRawOrTiff && cached.previewFile) {
+          const previewPath = safeResolveCacheFile(itemsDir, cached.previewFile);
+          if (previewPath && fsSync.existsSync(previewPath)) previewUrl = pathToFileURL(previewPath).href;
+        } else if (!isRawOrTiff) {
+          previewUrl = image.url;
+        }
+      }
+      return {
+        name: image.name,
+        path: image.path,
+        url: image.url,
+        size: image.size,
+        modifiedAt: image.modifiedAt,
+        modifiedAtMs: image.modifiedAtMs,
+        createdAtMs: image.createdAtMs,
+        previewUrl,
+        thumbnailUrl,
+        previewKind: 'none',
+        needsFullPreview: false,
+        exif: null,
+        gps: null,
+        gpsSource: null,
+        hasGps: false,
+        loadStatus: 'loading',
+      };
+    });
+
+    let removedCount = 0;
+    for (const key of oldByKey.keys()) {
+      if (!scannedKeys.has(key)) removedCount += 1;
+    }
+
+    return { placeholders, reusedCount, changedCount, removedCount };
   }
 
   function buildInitialPlaceholders(scannedImages) {
@@ -574,6 +668,7 @@ function createFolderLoader({ runtime, settingsStore, exiftool, previewCache, me
     scanImageFolder,
     buildImageSignature,
     refreshFolderImages,
+    prepareIncrementalRefresh,
     buildInitialPlaceholders,
     finalizeCachedFolderSession,
     prioritizeSessionRange,

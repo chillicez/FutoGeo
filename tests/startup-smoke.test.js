@@ -66,4 +66,14 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   assert.equal(typeof sandbox.buildFilmstrip, 'function');
   assert.equal(typeof sandbox.initMap, 'function');
   assert.equal(typeof sandbox.handleOpenFolder, 'function');
+
+  // 回归测试：打开设置并来回切换「通用」与「地图服务」标签页，未作任何修改时不应误判为 dirty
+  sandbox.openSettings('general');
+  assert.equal(sandbox.settingsIsDirty(), false, 'should not be dirty right after openSettings');
+  sandbox.switchSettingsTab('map');
+  assert.equal(sandbox.settingsIsDirty('general'), false, 'general tab should not become dirty after switching away');
+  assert.equal(sandbox.settingsIsDirty('map'), false, 'map tab should not be dirty upon switching in');
+  sandbox.switchSettingsTab('general');
+  assert.equal(sandbox.settingsIsDirty('map'), false, 'map tab should not become dirty after switching away');
+  assert.equal(sandbox.settingsIsDirty(), false, 'overall settings should remain clean without user edits');
 });

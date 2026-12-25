@@ -372,7 +372,12 @@ function getSelectionGpsCapabilities() {
     const p = state.photos[i];
     return p && p.loadStatus !== 'loading' && Number.isFinite(p.takenWallMs);
   }).length;
+  const readyLocalCount = indices.filter((i) => {
+    const p = state.photos[i];
+    return p && p.isLocal && p.filePath && p.loadStatus !== 'loading';
+  }).length;
   const canImportTrack = !busy.save && readyWithTimeCount > 0;
+  const canReloadGps = !busy.save && !busy.open && !folderProgressiveLoading && readyLocalCount > 0;
   if (!allReady) {
     return {
       canCopy: false,
@@ -380,6 +385,7 @@ function getSelectionGpsCapabilities() {
       canCancelCopy: Boolean(copiedGps),
       canInput: false,
       canImportTrack,
+      canReloadGps,
       canClear: false,
       indices,
     };
@@ -404,7 +410,7 @@ function getSelectionGpsCapabilities() {
   const canPaste = !busy.save && Boolean(copiedGps) && indices.length >= 1;
   const canCancelCopy = Boolean(copiedGps);
   const canInput = !busy.save && indices.length >= 1;
-  return { canCopy, canPaste, canCancelCopy, canInput, canImportTrack, canClear, indices };
+  return { canCopy, canPaste, canCancelCopy, canInput, canImportTrack, canReloadGps, canClear, indices };
 }
 
 function getSharedSelectionGps(indices) {
@@ -562,5 +568,86 @@ function updateCopiedGpsUI() {
 function hideFilmstripContextMenu() {
   if (els.filmstripContextMenu && !els.filmstripContextMenu.hidden) {
     els.filmstripContextMenu.hidden = true;
+  }
+}
+
+/** 重新读取选中照片磁盘文件（EXIF 或伴生 .xmp）中的 GPS 信息。 */
+async function reloadSelectedGps() {
+  hideFilmstripContextMenu();
+  if (busy.open || busy.save || folderProgressiveLoading) return;
+  if (!api?.reloadGpsFiles) {
+    showToast('当前环境不支持重新读取磁盘 GPS 信息', 'info', 2400);
+    return;
+  }
+
+  const indices = Array.from(state.selectedIndices).filter((i) => {
+    const p = state.photos[i];
+    return p && p.isLocal && p.filePath && p.loadStatus !== 'loading';
+  });
+  if (indices.length === 0) {
+    showToast('没有可重新读取的本地照片', 'info', 2400);
+    return;
+  }
+
+  const unsavedCount = indices.filter((i) => hasValidGps(state.photos[i]?.tempGps)).length;
+  if (unsavedCount > 0) {
+    let confirmed = false;
+    try {
+      const res = await api.confirmReloadGps?.({ unsavedCount, totalCount: indices.length });
+      confirmed = Boolean(res?.confirmed);
+    } catch {
+      confirmed = false;
+    }
+    if (!confirmed) return;
+  }
+
+  if (!(await ensureExifToolReady())) return;
+
+  const targetPaths = indices.map((i) => state.photos[i].filePath);
+  setBusy('save', true);
+  try {
+    const res = await api.reloadGpsFiles(targetPaths);
+    if (!res?.ok) {
+      showToast(res?.error || '重新读取 GPS 信息失败', 'error', 3600);
+      return;
+    }
+
+    const resultByKey = new Map();
+    for (const item of Array.isArray(res.results) ? res.results : []) {
+      if (item?.filePath && item.ok) {
+        resultByKey.set(normalizeClientPathKey(item.filePath), item);
+      }
+    }
+
+    let updatedCount = 0;
+    let withGpsCount = 0;
+    for (const photo of state.photos) {
+      if (!photo?.filePath) continue;
+      const item = resultByKey.get(normalizeClientPathKey(photo.filePath));
+      if (!item) continue;
+      photo.gps = item.gps || null;
+      photo.gpsSource = item.gps ? item.gpsSource || null : null;
+      photo.hasGps = Boolean(item.gps);
+      photo.tempGps = null;
+      updatedCount += 1;
+      if (photo.hasGps) withGpsCount += 1;
+    }
+
+    refreshAllThumbPins();
+    updateSelection({ animatePreview: false, scrollThumb: false, focusMap: true });
+    syncGroupMarkers();
+    syncHistoryState();
+    updateActionState();
+    scheduleSaveGpsDraft();
+
+    showToast(
+      `已重新读取 ${updatedCount} 张照片的 GPS 信息（${withGpsCount} 张含 GPS）`,
+      'success',
+      3200
+    );
+  } catch (error) {
+    showToast(`重新读取 GPS 信息失败：${getErrorMessage(error)}`, 'error', 3600);
+  } finally {
+    setBusy('save', false);
   }
 }

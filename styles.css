@@ -1572,7 +1572,12 @@ body.is-layout-locked .filmstrip-resizer::before {
 
 .settings-search-row {
   margin-top: 12px;
-  align-items: end;
+  align-items: center;
+}
+
+.settings-local-search-field {
+  justify-content: flex-start;
+  padding-left: 4px;
 }
 
 .settings-inline-check {

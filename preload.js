@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld('futoGeo', {
   confirmRestoreGpsDraft: (payload) => ipcRenderer.invoke('gps:confirm-restore-draft', payload),
 
   /** 打开系统文件夹选择框，并返回文件夹内的图片列表。 */
-  openFolder: () => ipcRenderer.invoke('dialog:open-folder'),
+  openFolder: (options = {}) => ipcRenderer.invoke('dialog:open-folder', options),
 
   /** 按指定路径打开文件夹（供资源管理器双击或右键使用，网络路径带超时保护）。 */
   openFolderByPath: (folderPath, options = {}) =>
@@ -120,6 +120,12 @@ contextBridge.exposeInMainWorld('futoGeo', {
 
   /** 批量清除照片内存 / 磁盘 EXIF / 伴生 XMP 中的 GPS 信息。 */
   clearGpsFiles: (payload) => ipcRenderer.invoke('gps:clear-files', payload),
+
+  /** 重新读取 GPS 前若有未保存修改，弹出确认对话框。 */
+  confirmReloadGps: (payload) => ipcRenderer.invoke('gps:confirm-reload', payload),
+
+  /** 从磁盘文件 EXIF / 伴生 XMP 重新读取选中照片的 GPS 信息。 */
+  reloadGpsFiles: (filePaths) => ipcRenderer.invoke('gps:reload-files', { filePaths }),
 
   /** 打开 GPX / KML 轨迹文件并解析返回航点数组与摘要。 */
   openAndParseTrack: () => ipcRenderer.invoke('track:open-and-parse'),

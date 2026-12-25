@@ -108,10 +108,10 @@ function sanitizeMapServices(raw) {
     if (styles.has(raw.mapbox.style)) base.mapbox.style = raw.mapbox.style;
   }
   if (raw.customXyz && typeof raw.customXyz === 'object') {
-    base.customXyz.enabled = Boolean(raw.customXyz.enabled);
     base.customXyz.name = cleanText(raw.customXyz.name, 40);
     const rawUrl = cleanText(raw.customXyz.url, 1000);
     base.customXyz.url = /^https:\/\//i.test(rawUrl) ? rawUrl : '';
+    base.customXyz.enabled = Boolean(raw.customXyz.enabled && base.customXyz.url);
     base.customXyz.crs = raw.customXyz.crs === 'gcj02' ? 'gcj02' : 'wgs84';
   }
   if (raw.elevation && typeof raw.elevation === 'object') {
@@ -204,9 +204,10 @@ function sanitizeMapState(payload) {
   const providerId = typeof payload.providerId === 'string' && payload.providerId.trim()
     ? payload.providerId.trim().slice(0, 40)
     : 'esri';
-  const layer = payload.layer === 'street' ? 'street' : 'satellite';
-  const latitude = toFiniteNumberOrNull(payload.latitude);
-  const longitude = toFiniteNumberOrNull(payload.longitude);
+  const rawLayer = payload.layer ?? payload.layerType;
+  const layer = rawLayer === 'street' ? 'street' : 'satellite';
+  const latitude = toFiniteNumberOrNull(payload.latitude ?? payload.center?.latitude);
+  const longitude = toFiniteNumberOrNull(payload.longitude ?? payload.center?.longitude);
   const zoom = toFiniteNumberOrNull(payload.zoom);
 
   if (latitude === null || longitude === null || zoom === null) return null;

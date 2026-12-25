@@ -367,7 +367,14 @@ function showFilmstripContextMenu(clientX, clientY) {
   if (!menu) return;
   hideMapContextMenu();
   const caps = getSelectionGpsCapabilities();
-  const hasAny = caps.canCopy || caps.canPaste || caps.canCancelCopy || caps.canInput || caps.canImportTrack || caps.canClear;
+  const hasAny =
+    caps.canCopy ||
+    caps.canPaste ||
+    caps.canCancelCopy ||
+    caps.canInput ||
+    caps.canImportTrack ||
+    caps.canReloadGps ||
+    caps.canClear;
   if (!hasAny) {
     hideFilmstripContextMenu();
     return;
@@ -383,10 +390,11 @@ function showFilmstripContextMenu(clientX, clientY) {
   if (els.filmCtxCancelCopyGps) els.filmCtxCancelCopyGps.hidden = !caps.canCancelCopy;
   if (els.filmCtxInputGps) els.filmCtxInputGps.hidden = !caps.canInput;
   if (els.filmCtxImportTrack) els.filmCtxImportTrack.hidden = !caps.canImportTrack;
+  if (els.filmCtxReloadGps) els.filmCtxReloadGps.hidden = !caps.canReloadGps;
   if (els.filmCtxClearGps) els.filmCtxClearGps.hidden = !caps.canClear;
   if (els.filmCtxSep) {
     els.filmCtxSep.hidden =
-      !(caps.canInput || caps.canImportTrack || caps.canClear) ||
+      !(caps.canInput || caps.canImportTrack || caps.canReloadGps || caps.canClear) ||
       !(caps.canCopy || caps.canPaste || caps.canCancelCopy);
   }
 

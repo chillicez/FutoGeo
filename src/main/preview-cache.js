@@ -222,6 +222,8 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
   }
 
   function clearAllCacheSync() {
+    loadCacheIndexSync();
+    const removed = Object.keys(cacheIndex.entries || {}).length;
     const root = settingsStore.getPreviewRoot();
     const itemsDir = getCacheItemsDir();
     fsSync.rmSync(itemsDir, { recursive: true, force: true });
@@ -230,6 +232,7 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
     cacheIndex = { version: 1, entries: {} };
     cacheIndexLoadedRoot = root;
     saveCacheIndexSync();
+    return removed;
   }
 
   async function preparePreviewRoot() {

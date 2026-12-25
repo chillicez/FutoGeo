@@ -86,14 +86,17 @@ test('computeGridWindow keeps bounded DOM node count for 1500 items', () => {
   assert.ok(grid.endIdx - grid.startIdx + 1 <= 11 * 8);
 });
 
-test('path boundary logic handles drive root and prevents prefix bypass', () => {
-  const isInside = (root, target) => {
-    const rel = path.relative(root.toLowerCase(), target.toLowerCase());
-    return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
-  };
-  assert.equal(isInside('C:\\', 'C:\\photo.jpg'), true);
-  assert.equal(isInside('C:\\', 'D:\\photo.jpg'), false);
-  assert.equal(isInside('C:\\Photos', 'C:\\Photos2\\a.jpg'), false);
-  assert.equal(isInside('C:\\Photos', 'C:\\Photos\\sub\\a.jpg'), true);
-  assert.equal(isInside('C:\\Photos', 'C:\\Photos'), false);
+test('path boundary logic handles drive root and prevents prefix bypass (real security.js)', () => {
+  const { isPathInsideFolder } = require('../src/main/security');
+  const allowed = new Set(['.jpg', '.arw']);
+  const rootDrive = process.platform === 'win32' ? 'C:\\' : '/';
+  const otherDrive = process.platform === 'win32' ? 'D:\\photo.jpg' : '/etc/passwd';
+  assert.equal(isPathInsideFolder(rootDrive, path.join(rootDrive, 'photo.jpg'), allowed), true);
+  if (process.platform === 'win32') {
+    assert.equal(isPathInsideFolder('C:\\', otherDrive, allowed), false);
+    assert.equal(isPathInsideFolder('C:\\Photos', 'C:\\Photos2\\a.jpg', allowed), false);
+    assert.equal(isPathInsideFolder('C:\\Photos', 'C:\\Photos\\sub\\a.jpg', allowed), true);
+    assert.equal(isPathInsideFolder('C:\\Photos', 'C:\\Photos\\sub\\a.exe', allowed), false);
+    assert.equal(isPathInsideFolder('C:\\Photos', 'C:\\Photos'), false);
+  }
 });

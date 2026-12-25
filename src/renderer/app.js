@@ -278,6 +278,7 @@ function bindEvents() {
     void handleRefreshFolder();
   });
   els.filmCtxInputGps?.addEventListener('click', openGpsInputDialog);
+  els.filmCtxReloadGps?.addEventListener('click', () => { void reloadSelectedGps(); });
   els.filmCtxClearGps?.addEventListener('click', () => { void clearSelectedGps(); });
   els.gpsInputClose?.addEventListener('click', closeGpsInputDialog);
   els.gpsInputCancel?.addEventListener('click', closeGpsInputDialog);
@@ -607,7 +608,11 @@ async function init() {
   }
   syncFilmstripSortUI();
 
-  await initMap();
+  try {
+    await initMap();
+  } catch (error) {
+    console.error('[FutoGeo] initMap failed:', error);
+  }
   buildFilmstrip();
   updateSelection({ animatePreview: false, scrollThumb: false, focusMap: false });
   bindEvents();

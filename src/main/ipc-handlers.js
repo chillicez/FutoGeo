@@ -13,7 +13,8 @@ const {
 } = require('./constants');
 const { normalizePathKey } = require('./security');
 const { toFiniteNumberOrNull, parseGps } = require('./metadata');
-const { MAX_TRACK_FILE_BYTES, parseTrackContent } = require('../shared/track-parser');
+const { MAX_TRACK_FILE_BYTES } = require('../shared/track-parser');
+const { parseTrackFileAsync } = require('./track-worker');
 
 function registerAllIpcHandlers(ipcMain, ctx) {
   const {
@@ -41,45 +42,34 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     return folderLoader.scanImageFolder(folderPath);
   }
 
-  ipcMain.handle('dialog:open-folder', async (event) => {
-    const mainWindow = runtime.mainWindow;
-    if (!mainWindow || mainWindow.isDestroyed()) return { canceled: true };
-
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: '选择照片文件夹',
-      buttonLabel: '打开文件夹',
-      defaultPath: settingsStore.getFolderDialogDefaultPath(),
-      properties: ['openDirectory'],
-    });
-
-    if (result.canceled || result.filePaths.length === 0) return { canceled: true };
-    const folderPath = result.filePaths[0];
-
-    if (runtime.gpsDirty) {
-      if (runtime.switchPromptOpen) return { canceled: true };
-      runtime.switchPromptOpen = true;
-      let confirmed = false;
-      try {
-        confirmed = await menuWindow.confirmDiscardUnsavedGps('切换文件夹');
-      } finally {
-        runtime.switchPromptOpen = false;
-      }
-      if (!confirmed) return { canceled: true };
+  /**
+   * 统一打开文件夹会话（供 dialog:open-folder 与 folder:open-path 共用）：
+   * 具备 folderBusy 互斥守卫、网络超时扫描、阶段 1 缓存秒级命中判定与快照初始化。
+   */
+  async function openFolderSession(folderPath, sender, { isNetwork = false, canceledOnError = false } = {}) {
+    if (runtime.folderBusy) {
+      return {
+        canceled: canceledOnError,
+        error: '正在载入或刷新文件夹，请稍候再试',
+      };
     }
 
     settingsStore.rememberDialogDir(folderPath);
+    runtime.folderBusy = true;
+    menuWindow.syncFolderMenu();
 
     try {
       runtime.currentLoadSessionId += 1;
       runtime.folderLoading = false;
-      const scanned = await scanImageFolderSafe(folderPath);
+      const scanned = await scanImageFolderSafe(folderPath, isNetwork);
       const sessionId = ++runtime.currentLoadSessionId;
       runtime.folderLoading = scanned.length > 0;
       runtime.lastOpenedFolder = folderPath;
       runtime.currentFolderPath = scanned.length > 0 ? folderPath : '';
       settingsStore.getSettings().lastFolder = folderPath;
       settingsStore.persistSettings();
-      runtime.folderSnapshot = scanned.length > 0 ? { path: normalizePathKey(folderPath), previewDir: '', images: [] } : null;
+      runtime.folderSnapshot =
+        scanned.length > 0 ? { path: normalizePathKey(folderPath), previewDir: '', images: [] } : null;
       menuWindow.syncFolderMenu();
       menuWindow.syncSaveGpsMenu();
 
@@ -99,7 +89,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
       if (allCachedReady) {
         folderLoader.finalizeCachedFolderSession(folderPath, placeholders);
       } else {
-        void folderLoader.populateFolderSession(sessionId, folderPath, scanned, event.sender, placeholders);
+        void folderLoader.populateFolderSession(sessionId, folderPath, scanned, sender, placeholders);
       }
 
       return {
@@ -112,24 +102,71 @@ function registerAllIpcHandlers(ipcMain, ctx) {
       };
     } catch (error) {
       return {
-        canceled: false,
+        canceled: canceledOnError,
+        timedOut: Boolean(error?.timedOut),
         error: `无法读取该文件夹：${getErrorMessage(error)}`,
       };
+    } finally {
+      runtime.folderBusy = false;
+      menuWindow.syncFolderMenu();
     }
+  }
+
+  ipcMain.handle('dialog:open-folder', async (event, payload) => {
+    const mainWindow = runtime.mainWindow;
+    if (!mainWindow || mainWindow.isDestroyed()) return { canceled: true };
+    if (runtime.folderBusy) {
+      return { canceled: false, error: '正在载入或刷新文件夹，请稍候再试' };
+    }
+
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择照片文件夹',
+      buttonLabel: '打开文件夹',
+      defaultPath: settingsStore.getFolderDialogDefaultPath(),
+      properties: ['openDirectory'],
+    });
+
+    if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+    const folderPath = result.filePaths[0];
+
+    if (runtime.gpsDirty && !payload?.skipUnsavedCheck) {
+      if (runtime.switchPromptOpen) return { canceled: true };
+      runtime.switchPromptOpen = true;
+      let confirmed = false;
+      try {
+        confirmed = await menuWindow.confirmDiscardUnsavedGps('切换文件夹');
+      } finally {
+        runtime.switchPromptOpen = false;
+      }
+      if (!confirmed) return { canceled: true };
+    }
+
+    return openFolderSession(folderPath, event.sender, {
+      isNetwork: explorerService.isNetworkTargetPath(folderPath),
+      canceledOnError: false,
+    });
   });
 
   ipcMain.handle('folder:load-last', async (event) => {
     const folderPath = settingsStore.getSettings().lastFolder || '';
     if (!folderPath) return { ok: false, empty: true };
-    try {
-      const stat = await fs.stat(folderPath);
-      if (!stat.isDirectory()) return { ok: false, empty: true };
-    } catch {
-      return { ok: false, empty: true };
-    }
     if (!settingsStore.getBinExifToolInfo().ok) return { ok: false, empty: true, missingExifTool: true };
+
+    const isNet = process.platform === 'win32' && explorerService.isNetworkTargetPath(folderPath);
+    if (isNet) {
+      const probe = await explorerService.probeNetworkDirAccess(folderPath);
+      if (!probe.ok) return { ok: false, empty: true, timedOut: Boolean(probe.timedOut) };
+    } else {
+      try {
+        const stat = await fs.stat(folderPath);
+        if (!stat.isDirectory()) return { ok: false, empty: true };
+      } catch {
+        return { ok: false, empty: true };
+      }
+    }
+
     try {
-      const scanned = await folderLoader.scanImageFolder(folderPath);
+      const scanned = await scanImageFolderSafe(folderPath, isNet);
       if (scanned.length === 0) return { ok: false, empty: true };
       const sessionId = ++runtime.currentLoadSessionId;
       runtime.folderLoading = true;
@@ -156,7 +193,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
         progressive: !allCachedReady,
       };
     } catch (error) {
-      return { ok: false, error: getErrorMessage(error) };
+      return { ok: false, empty: true, error: getErrorMessage(error) };
     }
   });
 
@@ -237,27 +274,63 @@ function registerAllIpcHandlers(ipcMain, ctx) {
   });
 
   ipcMain.handle('folder:refresh', async (event) => {
-    if (!runtime.currentFolderPath) return { canceled: true, error: '当前没有打开的文件夹' };
+    const folderPath = runtime.currentFolderPath;
+    if (!folderPath) return { canceled: true, error: '当前没有打开的文件夹' };
     if (runtime.folderBusy || runtime.folderLoading) return { canceled: true, error: '正在载入或刷新文件夹，请稍候' };
     runtime.folderBusy = true;
     menuWindow.syncFolderMenu();
     try {
-      if (event.sender && !event.sender.isDestroyed()) {
-        event.sender.send('folder:load-start', {
-          folderPath: runtime.currentFolderPath,
-          folderName: path.basename(runtime.currentFolderPath) || runtime.currentFolderPath,
-          refresh: true,
-        });
+      const scanned = await scanImageFolderSafe(folderPath);
+      if (runtime.currentFolderPath !== folderPath) {
+        return { canceled: true };
       }
-      const { images, previewDir, stats } = await folderLoader.refreshFolderImages((payload) => {
-        if (event.sender && !event.sender.isDestroyed()) event.sender.send('folder:load-progress', payload);
-      });
-      if (previewDir) runtime.activePreviewDir = previewDir;
+      const sessionId = ++runtime.currentLoadSessionId;
+
+      if (scanned.length === 0) {
+        runtime.currentFolderPath = '';
+        runtime.folderSnapshot = null;
+        runtime.activePreviewDir = '';
+        runtime.folderLoading = false;
+        menuWindow.syncFolderMenu();
+        menuWindow.syncSaveGpsMenu();
+        await previewCache.saveCacheIndexAsync();
+        settingsStore.removePreviewSessionDirs(settingsStore.getPreviewRoot());
+        return {
+          canceled: false,
+          sessionId,
+          folderPath,
+          folderName: path.basename(folderPath) || folderPath,
+          images: [],
+          progressive: false,
+          stats: { reused: 0, refreshed: 0, removed: 0, total: 0 },
+        };
+      }
+
+      const { placeholders, reusedCount, changedCount, removedCount } =
+        folderLoader.prepareIncrementalRefresh(folderPath, scanned);
+      const stats = {
+        reused: reusedCount,
+        refreshed: changedCount,
+        removed: removedCount,
+        total: scanned.length,
+      };
+
+      if (changedCount === 0) {
+        folderLoader.finalizeCachedFolderSession(folderPath, placeholders);
+      } else {
+        runtime.folderLoading = true;
+        menuWindow.syncFolderMenu();
+        menuWindow.syncSaveGpsMenu();
+        void folderLoader.populateFolderSession(sessionId, folderPath, scanned, event.sender, placeholders);
+      }
+
       return {
         canceled: false,
-        folderPath: runtime.currentFolderPath,
-        folderName: path.basename(runtime.currentFolderPath) || runtime.currentFolderPath,
-        images,
+        sessionId,
+        folderPath,
+        folderName: path.basename(folderPath) || folderPath,
+        images: placeholders,
+        progressive: changedCount > 0,
         stats,
       };
     } catch (error) {
@@ -402,11 +475,22 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     settingsStore.persistSettings();
     settingsStore.applyProxySettings();
     previewCache.enforceCacheLimitSync();
+    const paths = {
+      defaultUserData: settingsStore.BOOT_USER_DATA,
+      userData: settingsStore.BOOT_USER_DATA,
+      portable: settingsStore.getPortableDataDir(),
+      current: app.getPath('userData'),
+    };
     return {
       ok: true,
       general: settings.general,
       mapServices: settings.mapServices,
-      configDir: app.getPath('userData'),
+      settings: {
+        general: settings.general,
+        mapServices: settings.mapServices,
+      },
+      paths,
+      configDir: paths.current,
     };
   });
 
@@ -473,9 +557,12 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     if (runtime.folderBusy || runtime.folderLoading) {
       return { ok: false, error: '正在载入或刷新文件夹，请等待完成后再清理缓存' };
     }
+    if (runtime.currentFolderPath) {
+      return { ok: false, error: '当前已打开照片文件夹，请先关闭文件夹后再清理预览缓存' };
+    }
     try {
-      previewCache.clearAllCacheSync();
-      return { ok: true, stats: previewCache.getCacheStats() };
+      const removed = previewCache.clearAllCacheSync();
+      return { ok: true, removed, stats: previewCache.getCacheStats() };
     } catch (error) {
       return { ok: false, error: getErrorMessage(error) };
     }
@@ -654,8 +741,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
       if (stat.size > MAX_TRACK_FILE_BYTES) {
         return { canceled: false, ok: false, error: '轨迹文件超过 20 MB 大小限制，无法解析' };
       }
-      const content = await fs.readFile(filePath, 'utf8');
-      const parsed = parseTrackContent(content, ext);
+      const parsed = await parseTrackFileAsync(filePath, ext);
       if (!parsed.ok) {
         return { canceled: false, ok: false, error: parsed.error || '轨迹文件解析失败' };
       }
@@ -833,6 +919,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
                 size: nextSize,
                 modifiedAt: nextModifiedAt,
                 gps: null,
+                gpsSource: null,
                 hasGps: false,
               };
               snapEntry.result = nextImage;
@@ -961,6 +1048,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
                   longitude: Number(item.longitude),
                   altitude: item.altitude === null || item.altitude === undefined ? null : Number(item.altitude),
                 },
+                gpsSource: result.kind === 'xmp-sidecar' ? 'xmp' : 'exif',
                 hasGps: true,
               };
               snapEntry.result = nextImage;
@@ -1063,6 +1151,9 @@ function registerAllIpcHandlers(ipcMain, ctx) {
   ipcMain.handle('folder:open-path', async (event, payload) => {
     const folderPath = typeof payload?.folderPath === 'string' ? payload.folderPath.trim() : '';
     if (!folderPath) return { canceled: true, error: '文件夹路径无效' };
+    if (runtime.folderBusy) {
+      return { canceled: true, error: '正在载入或刷新文件夹，请稍候再试' };
+    }
 
     const isNet = Boolean(payload?.isNetwork) || explorerService.isNetworkTargetPath(folderPath);
     if (isNet && process.platform === 'win32') {
@@ -1079,55 +1170,146 @@ function registerAllIpcHandlers(ipcMain, ctx) {
       }
     }
 
-    settingsStore.rememberDialogDir(folderPath);
+    return openFolderSession(folderPath, event.sender, {
+      isNetwork: isNet,
+      canceledOnError: true,
+    });
+  });
+
+  ipcMain.handle('gps:confirm-reload', async (_event, payload) => {
+    const mainWindow = runtime.mainWindow;
+    if (!mainWindow || mainWindow.isDestroyed()) return { confirmed: false };
+    const unsavedCount = Math.max(1, Number(payload?.unsavedCount) || 1);
+    const totalCount = Math.max(unsavedCount, Number(payload?.totalCount) || unsavedCount);
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '确认重新读取 GPS 信息',
+      message: `所选的 ${totalCount} 张照片中，有 ${unsavedCount} 张存在尚未保存的临时 GPS 修改。`,
+      detail: '重新读取文件 EXIF 或伴生 .xmp 中的 GPS 信息将放弃这些未保存的修改，是否继续？',
+      buttons: ['取消', '放弃未保存修改并重新读取'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    return { confirmed: response === 1 };
+  });
+
+  ipcMain.handle('gps:reload-files', async (_event, payload) => {
+    if (runtime.folderLoading) {
+      return { ok: false, error: '文件夹正在载入中，请稍后再试' };
+    }
+    const rawPaths = Array.isArray(payload?.filePaths) ? payload.filePaths : [];
+    const uniquePaths = [];
+    const seen = new Set();
+    for (const raw of rawPaths) {
+      if (typeof raw !== 'string' || !raw) continue;
+      if (!gpsWriter.isPathInsideCurrentFolder(raw)) continue;
+      const key = normalizePathKey(raw);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniquePaths.push(raw);
+    }
+    if (uniquePaths.length === 0) {
+      return { ok: false, error: '没有可重新读取的有效本地照片' };
+    }
 
     try {
-      const scanned = await scanImageFolderSafe(folderPath, isNet);
-      runtime.currentLoadSessionId += 1;
-      runtime.folderLoading = false;
-      const sessionId = ++runtime.currentLoadSessionId;
-      runtime.folderLoading = scanned.length > 0;
-      runtime.lastOpenedFolder = folderPath;
-      runtime.currentFolderPath = scanned.length > 0 ? folderPath : '';
-      settingsStore.getSettings().lastFolder = folderPath;
-      settingsStore.persistSettings();
-      runtime.folderSnapshot = scanned.length > 0 ? { path: normalizePathKey(folderPath), previewDir: '', images: [] } : null;
-      menuWindow.syncFolderMenu();
-      menuWindow.syncSaveGpsMenu();
-
-      if (scanned.length === 0) {
-        return {
-          canceled: false,
-          sessionId,
-          folderPath,
-          folderName: path.basename(folderPath) || folderPath,
-          images: [],
-          progressive: false,
-        };
+      const metadata = await exiftool.readExifBatchOnce(uniquePaths, {
+        tags: ['-SourceFile', '-FileName', '-GPSLatitude', '-GPSLongitude', '-GPSAltitude', '-GPSAltitudeRef'],
+        fast: true,
+      });
+      const byPath = new Map();
+      const byName = new Map();
+      for (const entry of metadata) {
+        if (!entry) continue;
+        if (entry.SourceFile) byPath.set(normalizePathKey(entry.SourceFile), entry);
+        if (entry.FileName) byName.set(String(entry.FileName).toLowerCase(), entry);
       }
 
-      const placeholders = folderLoader.buildInitialPlaceholders(scanned);
-      const allCachedReady = placeholders.length > 0 && placeholders.every((item) => item.loadStatus === 'ready');
-      if (allCachedReady) {
-        folderLoader.finalizeCachedFolderSession(folderPath, placeholders);
-      } else {
-        void folderLoader.populateFolderSession(sessionId, folderPath, scanned, event.sender, placeholders);
+      // 专有 RAW 优先读取同名 .xmp 伴生文件中的 GPS
+      const sidecarPairs = [];
+      for (const filePath of uniquePaths) {
+        if (!SIDECAR_RAW_EXTENSIONS.has(path.extname(filePath).toLowerCase())) continue;
+        const sidecar = gpsWriter.findSidecarPath(filePath);
+        if (sidecar) sidecarPairs.push({ filePath, sidecar });
+      }
+      const xmpGpsByPhotoKey = new Map();
+      if (sidecarPairs.length > 0) {
+        try {
+          const readSidecar =
+            typeof exiftool.readSidecarGpsBatch === 'function'
+              ? exiftool.readSidecarGpsBatch
+              : exiftool.readExifBatch;
+          const sidecarMeta = await readSidecar(sidecarPairs.map((pair) => pair.sidecar));
+          const bySidecar = new Map();
+          for (const entry of sidecarMeta) {
+            if (entry?.SourceFile) bySidecar.set(normalizePathKey(entry.SourceFile), entry);
+          }
+          for (const pair of sidecarPairs) {
+            const entry = bySidecar.get(normalizePathKey(pair.sidecar));
+            const xmpGps = parseGps(entry);
+            if (xmpGps) xmpGpsByPhotoKey.set(normalizePathKey(pair.filePath), xmpGps);
+          }
+        } catch {
+          // 伴生文件读取失败时回退 RAW 本体 GPS。
+        }
       }
 
-      return {
-        canceled: false,
-        sessionId,
-        folderPath,
-        folderName: path.basename(folderPath) || folderPath,
-        images: placeholders,
-        progressive: !allCachedReady,
-      };
+      const snapByKey = new Map();
+      if (runtime.folderSnapshot && Array.isArray(runtime.folderSnapshot.images)) {
+        for (const item of runtime.folderSnapshot.images) {
+          snapByKey.set(normalizePathKey(item.path), item);
+        }
+      }
+
+      const results = [];
+      for (const filePath of uniquePaths) {
+        const key = normalizePathKey(filePath);
+        const ext = path.extname(filePath).toLowerCase();
+        const isSidecarRaw = SIDECAR_RAW_EXTENSIONS.has(ext);
+        const meta = byPath.get(key) || byName.get(path.basename(filePath).toLowerCase()) || null;
+        const xmpGps = isSidecarRaw ? xmpGpsByPhotoKey.get(key) || null : null;
+        const rawOrExifGps = parseGps(meta);
+
+        let gps = null;
+        let gpsSource = null;
+        if (xmpGps) {
+          gps = xmpGps;
+          gpsSource = 'xmp';
+        } else if (rawOrExifGps) {
+          gps = rawOrExifGps;
+          gpsSource = isSidecarRaw ? 'raw' : 'exif';
+        }
+
+        // 同步更新 folderSnapshot 与缓存元数据，确保 XMP 外部改写检测和二次打开缓存保持一致。
+        try {
+          const stat = await fs.stat(filePath);
+          const nextModifiedAt = stat.mtime.toISOString();
+          previewCache.updateCacheEntryMetadataAfterSave(filePath, stat.size, nextModifiedAt);
+          const snap = snapByKey.get(key);
+          if (snap) {
+            snap.xmpSnapshot = gpsWriter.captureXmpSnapshotSync(filePath);
+            snap.signature = folderLoader.buildImageSignature({
+              path: filePath,
+              size: stat.size,
+              modifiedAt: nextModifiedAt,
+            });
+            if (snap.result) {
+              snap.result.gps = gps;
+              snap.result.gpsSource = gpsSource;
+              snap.result.hasGps = Boolean(gps);
+            }
+          }
+        } catch {
+          // 忽略单个文件 stat 失败。
+        }
+
+        results.push({ filePath, ok: true, gps, gpsSource });
+      }
+
+      return { ok: true, results };
     } catch (error) {
-      return {
-        canceled: true,
-        timedOut: Boolean(error?.timedOut),
-        error: `无法读取该文件夹：${getErrorMessage(error)}`,
-      };
+      return { ok: false, error: getErrorMessage(error) || '重新读取 GPS 信息失败' };
     }
   });
 

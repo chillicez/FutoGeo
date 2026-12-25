@@ -497,6 +497,7 @@ function cacheElements() {
     'filmCtxSep',
     'filmCtxInputGps',
     'filmCtxImportTrack',
+    'filmCtxReloadGps',
     'filmCtxClearGps',
     'trackMatchOverlay',
     'trackMatchSubtitle',

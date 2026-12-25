@@ -19,6 +19,7 @@ const { createExplorerService } = require('./src/main/explorer-service');
 const { createGazetteerService } = require('./src/main/gazetteer-service');
 const { createMenuWindow } = require('./src/main/menu-window');
 const { registerAllIpcHandlers } = require('./src/main/ipc-handlers');
+const { stopTrackWorker } = require('./src/main/track-worker');
 
 const runtime = {
   mainWindow: null,
@@ -102,4 +103,5 @@ app.on('will-quit', () => {
   previewCache.enforceCacheLimitSync();
   previewCache.saveCacheIndexSync();
   exiftool.stop();
+  stopTrackWorker();
 });

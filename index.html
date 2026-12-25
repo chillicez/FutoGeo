@@ -494,6 +494,12 @@
         <span class="context-menu-title">导入 GPX / KML 匹配 GPS…</span>
       </span>
     </button>
+    <button class="context-menu-item" id="filmCtxReloadGps" type="button" role="menuitem">
+      <span class="context-menu-icon"><svg class="icon"><use href="#i-locate"/></svg></span>
+      <span class="context-menu-body">
+        <span class="context-menu-title">重新读取 GPS 信息</span>
+      </span>
+    </button>
     <button class="context-menu-item context-menu-danger" id="filmCtxClearGps" type="button" role="menuitem">
       <span class="context-menu-icon"><svg class="icon"><use href="#i-alert"/></svg></span>
       <span class="context-menu-body">
@@ -664,7 +670,6 @@
                 </select>
               </label>
               <label class="settings-field settings-local-search-field">
-                <span>本地地名索引</span>
                 <span class="settings-inline-check">
                   <input type="checkbox" id="setPreferLocalGazetteer" checked />
                   <span>优先使用本地数据库（支持中、日、英语）</span>

@@ -91,12 +91,23 @@ async function handleRefreshFolder() {
     }
 
     const stats = result.stats || {};
-    const detail = [
-      `重新读取 ${stats.refreshed || 0} 张`,
-      `移除 ${stats.removed || 0} 张`,
-      `复用 ${stats.reused || 0} 张预览`,
-    ].join(' · ');
-    showToast(`已刷新「${result.folderName}」：${detail}`, 'success', 3800);
+    if (result.progressive) {
+      const detail = [
+        `复用 ${stats.reused || 0} 张`,
+        `正在后台重新读取 ${stats.refreshed || 0} 张`,
+        stats.removed ? `移除 ${stats.removed} 张` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      showToast(`正在刷新「${result.folderName}」：${detail}`, 'info', 3400);
+    } else {
+      const detail = [
+        `重新读取 ${stats.refreshed || 0} 张`,
+        `移除 ${stats.removed || 0} 张`,
+        `复用 ${stats.reused || 0} 张预览`,
+      ].join(' · ');
+      showToast(`已刷新「${result.folderName}」：${detail}`, 'success', 3800);
+    }
   } catch (error) {
     showToast(`刷新文件夹失败：${getErrorMessage(error)}`, 'error');
   } finally {
@@ -114,10 +125,11 @@ async function handleOpenFolder() {
   }
 
   if (!(await ensureExifToolReady())) return;
+  if (!(await confirmBeforeFolderAction('切换文件夹'))) return;
 
   setBusy('open', true);
   try {
-    const result = await api.openFolder();
+    const result = await api.openFolder({ skipUnsavedCheck: true });
     if (!result || result.canceled) return;
 
     if (result.error) {
