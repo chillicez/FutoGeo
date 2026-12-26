@@ -126,9 +126,13 @@ function setTrackPreviewUiFrozen(frozen) {
       els.exifTabExplorer.disabled = true;
       els.exifTabExplorer.title = '轨迹地图预览中，退出预览后可切换资源管理器';
     }
-    const singleOnly = trackMatchState.participantOrderedIndices.length <= 1;
-    if (els.previewPrevBtn) els.previewPrevBtn.disabled = singleOnly;
-    if (els.previewNextBtn) els.previewNextBtn.disabled = singleOnly;
+    if (typeof syncPreviewNavButtons === 'function') {
+      syncPreviewNavButtons();
+    } else {
+      const singleOnly = trackMatchState.participantOrderedIndices.length <= 1;
+      if (els.previewPrevBtn) els.previewPrevBtn.disabled = singleOnly;
+      if (els.previewNextBtn) els.previewNextBtn.disabled = singleOnly;
+    }
     return;
   }
 
@@ -164,8 +168,12 @@ function setTrackPreviewUiFrozen(frozen) {
     els.exifTabExplorer.disabled = false;
     els.exifTabExplorer.title = '';
   }
-  if (els.previewPrevBtn) els.previewPrevBtn.disabled = false;
-  if (els.previewNextBtn) els.previewNextBtn.disabled = false;
+  if (typeof syncPreviewNavButtons === 'function') {
+    syncPreviewNavButtons();
+  } else {
+    if (els.previewPrevBtn) els.previewPrevBtn.disabled = false;
+    if (els.previewNextBtn) els.previewNextBtn.disabled = false;
+  }
 }
 
 function getTrackPhotoKey(photo, fallbackIndex = -1) {
@@ -459,6 +467,7 @@ function exitTrackMapPreviewMode({ restoreSelection = true, restoreTab = true, r
 
 function closeTrackMatchDialog(options) {
   const restoreMapView = !options || typeof options !== 'object' || options.restoreMapView !== false;
+  if (typeof setPreviewExpanded === 'function') setPreviewExpanded(false);
   hideTrackThumbTooltip();
   if (trackRecomputeDebounceTimer) {
     window.clearTimeout(trackRecomputeDebounceTimer);
@@ -1065,9 +1074,12 @@ function selectPhotoInTrackMapPreview(photoIndex, { pulseMarker = true, scrollTh
 
   const previewInfo = getTrackPreviewGpsForPhoto(photo);
   const previewGps = previewInfo?.gps || null;
-  const placeLabel = previewGps
-    ? `${formatCoord(previewGps.latitude, 'N', 'S')}, ${formatCoord(previewGps.longitude, 'E', 'W')}（${previewInfo.label}）`
-    : previewInfo?.label || '未匹配轨迹坐标';
+  const placeLabel =
+    typeof formatPreviewLocationText === 'function'
+      ? formatPreviewLocationText(photo)
+      : previewGps
+        ? `${formatCoord(previewGps.latitude, 'N', 'S')}, ${formatCoord(previewGps.longitude, 'E', 'W')}（${previewInfo.label}）`
+        : previewInfo?.label || '未匹配轨迹坐标';
 
   if (els.previewImage) {
     delete els.previewImage.dataset.fallback;
@@ -1105,7 +1117,10 @@ function selectPhotoInTrackMapPreview(photoIndex, { pulseMarker = true, scrollTh
   }
   if (els.previewIndex) els.previewIndex.textContent = formatIndex(photoIndex);
   if (els.previewTitle) els.previewTitle.textContent = photo.title;
-  if (els.previewLocation) els.previewLocation.textContent = placeLabel;
+  if (els.previewLocation) {
+    els.previewLocation.textContent = placeLabel;
+    els.previewLocation.title = placeLabel;
+  }
 
   forEachVisibleThumb((thumb, idx) => {
     const active = idx === photoIndex;
@@ -1234,6 +1249,7 @@ function enterTrackMapPreview() {
 
 function returnFromTrackMapPreviewToDialog() {
   if (!trackMatchState.mapPreviewActive) return;
+  if (typeof setPreviewExpanded === 'function') setPreviewExpanded(false);
   exitTrackMapPreviewMode({ restoreSelection: true, restoreTab: true, restoreMapView: true });
   recomputeAndRenderTrackMatch();
   if (els.trackMatchOverlay) els.trackMatchOverlay.hidden = false;

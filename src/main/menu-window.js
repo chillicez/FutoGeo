@@ -15,27 +15,31 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
   function syncSaveGpsMenu() {
     const menu = Menu.getApplicationMenu();
     const item = menu?.getMenuItemById('file-save-gps');
+    const modalFrozen = Boolean(runtime.trackPreviewActive || runtime.previewExpandedActive);
     if (item) {
-      item.enabled = !runtime.trackPreviewActive && runtime.gpsDirty && !runtime.gpsSaving && !runtime.folderLoading;
+      item.enabled = !modalFrozen && runtime.gpsDirty && !runtime.gpsSaving && !runtime.folderLoading;
     }
   }
 
   function syncFolderMenu() {
     const menu = Menu.getApplicationMenu();
-    const inPreview = Boolean(runtime.trackPreviewActive);
+    const modalFrozen = Boolean(runtime.trackPreviewActive || runtime.previewExpandedActive);
+    const inExpanded = Boolean(runtime.previewExpandedActive);
     const openItem = menu?.getMenuItemById('file-open-folder');
     const closeItem = menu?.getMenuItemById('file-close-folder');
     const refreshItem = menu?.getMenuItemById('file-refresh-folder');
     const settingsItem = menu?.getMenuItemById('file-settings');
     const reloadItem = menu?.getMenuItemById('view-reload');
-    if (openItem) openItem.enabled = !inPreview && !runtime.folderBusy;
-    if (closeItem) closeItem.enabled = !inPreview && Boolean(runtime.currentFolderPath) && !runtime.folderBusy;
+    const lockLayoutItem = menu?.getMenuItemById('view-lock-layout');
+    if (openItem) openItem.enabled = !modalFrozen && !runtime.folderBusy;
+    if (closeItem) closeItem.enabled = !modalFrozen && Boolean(runtime.currentFolderPath) && !runtime.folderBusy;
     if (refreshItem) {
       refreshItem.enabled =
-        !inPreview && Boolean(runtime.currentFolderPath) && !runtime.folderBusy && !runtime.folderLoading;
+        !modalFrozen && Boolean(runtime.currentFolderPath) && !runtime.folderBusy && !runtime.folderLoading;
     }
-    if (settingsItem) settingsItem.enabled = !inPreview;
-    if (reloadItem) reloadItem.enabled = !inPreview;
+    if (settingsItem) settingsItem.enabled = !modalFrozen;
+    if (reloadItem) reloadItem.enabled = !modalFrozen;
+    if (lockLayoutItem) lockLayoutItem.enabled = !inExpanded;
   }
 
   function syncTrackPreviewMenu() {
@@ -123,7 +127,7 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
             id: 'file-open-folder',
             label: '打开文件夹…',
             accelerator: 'CmdOrCtrl+O',
-            enabled: !runtime.trackPreviewActive && !runtime.folderBusy,
+            enabled: !runtime.trackPreviewActive && !runtime.previewExpandedActive && !runtime.folderBusy,
             click: () => sendMenuAction('menu:open-folder'),
           },
           {
@@ -151,7 +155,7 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
             id: 'file-settings',
             label: '设置…',
             accelerator: 'CmdOrCtrl+,',
-            enabled: !runtime.trackPreviewActive,
+            enabled: !runtime.trackPreviewActive && !runtime.previewExpandedActive,
             click: () => sendMenuAction('menu:settings'),
           },
           {
@@ -245,16 +249,23 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     const viewSubmenu = [];
     if (process.argv.includes('--dev')) {
       viewSubmenu.push(
-        { id: 'view-reload', role: 'reload', label: '重新加载', enabled: !runtime.trackPreviewActive },
+        {
+          id: 'view-reload',
+          role: 'reload',
+          label: '重新加载',
+          enabled: !runtime.trackPreviewActive && !runtime.previewExpandedActive,
+        },
         { role: 'toggleDevTools', label: '开发者工具' },
         { type: 'separator' }
       );
     }
     viewSubmenu.push(
       {
+        id: 'view-lock-layout',
         label: '锁定窗口比例',
         type: 'checkbox',
         checked: runtime.layoutLocked,
+        enabled: !runtime.previewExpandedActive,
         click: (menuItem) => {
           runtime.layoutLocked = Boolean(menuItem.checked);
           settings.layout.locked = runtime.layoutLocked;
@@ -299,8 +310,9 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
     mainWindow.webContents.on('did-start-loading', () => {
-      if (runtime.trackPreviewActive || runtime.trackPendingUnsaved) {
+      if (runtime.trackPreviewActive || runtime.previewExpandedActive || runtime.trackPendingUnsaved) {
         runtime.trackPreviewActive = false;
+        runtime.previewExpandedActive = false;
         runtime.trackPendingUnsaved = false;
         syncTrackPreviewMenu();
       }

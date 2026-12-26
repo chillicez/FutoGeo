@@ -128,6 +128,7 @@ const DEFAULT_MAP_SERVICES = {
   defaultSearchEngine: 'nominatim',
   preferLocalGazetteer: true,
   startupLocation: 'restore',
+  startupScale: 'restore',
   autoSwitchRegion: true,
   domesticProvider: 'amap',
   overseasProvider: 'esri',

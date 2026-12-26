@@ -37,6 +37,7 @@ const runtime = {
   gpsDirty: false,
   gpsSaving: false,
   trackPreviewActive: false,
+  previewExpandedActive: false,
   trackPendingUnsaved: false,
   saveCancelled: false,
   forceClose: false,

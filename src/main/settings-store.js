@@ -294,6 +294,7 @@ const DEFAULT_SETTINGS = {
     defaultSearchEngine: 'nominatim',
     preferLocalGazetteer: true,
     startupLocation: 'restore',
+    startupScale: 'restore',
     autoSwitchRegion: true,
     domesticProvider: 'amap',
     overseasProvider: 'esri',
@@ -321,6 +322,23 @@ function cleanText(value, limit = 200) {
   return typeof value === 'string' ? value.trim().slice(0, limit) : '';
 }
 
+const STARTUP_SCALE_OPTIONS = new Set([
+  'restore',
+  'default',
+  '50',
+  '100',
+  '200',
+  '500',
+  '1000',
+  '2000',
+  '5000',
+  '10000',
+  '20000',
+  '50000',
+  '100000',
+  '500000',
+]);
+
 function sanitizeMapServices(raw) {
   const base = cloneDefaultSettings().mapServices;
   if (!raw || typeof raw !== 'object') return base;
@@ -333,6 +351,10 @@ function sanitizeMapServices(raw) {
   base.preferLocalGazetteer = raw.preferLocalGazetteer !== false;
   if (['restore', 'ip', 'timezone'].includes(raw.startupLocation)) {
     base.startupLocation = raw.startupLocation;
+  }
+  const scaleRaw = raw.startupScale !== undefined && raw.startupScale !== null ? String(raw.startupScale).trim() : '';
+  if (STARTUP_SCALE_OPTIONS.has(scaleRaw)) {
+    base.startupScale = scaleRaw;
   }
   base.autoSwitchRegion = raw.autoSwitchRegion !== false;
   base.domesticProvider = cleanText(raw.domesticProvider, 40) || 'amap';

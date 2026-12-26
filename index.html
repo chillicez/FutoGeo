@@ -89,6 +89,12 @@
     <symbol id="i-move-h" viewBox="0 0 24 24">
       <path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>
     </symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24">
+      <path d="M15 4h5v5M20 4l-6 6M9 20H4v-5M4 20l6-6"/>
+    </symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24">
+      <path d="M4 14h6v6M10 14l-6 6M20 10h-6V4M14 10l6-6"/>
+    </symbol>
   </svg>
 
   <div class="app-shell">
@@ -169,6 +175,18 @@
             <div class="panel-title">
               <span class="panel-icon"><svg class="icon"><use href="#i-image"/></svg></span>
               <h2>图片预览</h2>
+              <button
+                class="preview-expand-btn"
+                id="previewExpandBtn"
+                type="button"
+                aria-expanded="false"
+                aria-label="放大图片预览窗口"
+                title="放大显示图片预览（也可双击图片放大）"
+                hidden
+              >
+                <svg class="icon"><use id="previewExpandIcon" href="#i-expand"/></svg>
+                <span id="previewExpandText">放大</span>
+              </button>
             </div>
             <span class="counter" id="previewCounter">01 / 10</span>
           </header>
@@ -197,6 +215,7 @@
             </div>
           </div>
         </section>
+        <div class="preview-panel-placeholder" id="previewPanelPlaceholder" aria-hidden="true" hidden></div>
 
         <!-- 预览区 / EXIF 区高度分隔条 -->
         <div
@@ -438,6 +457,7 @@
       </div>
     </footer>
     <div class="filmstrip-backdrop" id="filmstripBackdrop" hidden></div>
+    <div class="preview-backdrop" id="previewBackdrop" hidden></div>
   </div>
 
   <div class="map-context-menu" id="mapContextMenu" role="menu" aria-label="地图右键菜单" hidden>
@@ -721,6 +741,29 @@
                 <label><input type="radio" name="startupLocation" value="ip" /> 自动 IP 定位</label>
                 <label><input type="radio" name="startupLocation" value="timezone" /> 计算机时区内的固定城市</label>
               </div>
+            </div>
+
+            <div class="settings-grid">
+              <label class="settings-field">
+                <span>初始地图比例</span>
+                <select id="setStartupScale">
+                  <option value="restore">上次程序关闭时的比例</option>
+                  <option value="default">程序默认（约 5 km）</option>
+                  <option value="50">50 m（需底图支持）</option>
+                  <option value="100">100 m（需底图支持）</option>
+                  <option value="200">200 m（需底图支持）</option>
+                  <option value="500">500 m</option>
+                  <option value="1000">1 km</option>
+                  <option value="2000">2 km</option>
+                  <option value="5000">5 km</option>
+                  <option value="10000">10 km</option>
+                  <option value="20000">20 km</option>
+                  <option value="50000">50 km</option>
+                  <option value="100000">100 km</option>
+                  <option value="500000">500 km</option>
+                </select>
+                <small class="settings-field-hint">若所选高分辨率超出底图支持范围，将自动按该底图的最大分辨率打开</small>
+              </label>
             </div>
 
             <label class="settings-toggle-row">

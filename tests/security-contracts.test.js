@@ -203,9 +203,11 @@ test('Contract #2 & #3: settings:save-all and settings:clear-cache IPC shapes & 
       mapServices: {
         customXyz: { enabled: true, name: 'Insecure', url: 'http://insecure.example/{z}/{x}/{y}.png', crs: 'wgs84' },
         reverseGeocode: { enabled: false, useLocalDb: true },
+        startupScale: '50',
       },
     });
     assert.equal(saveRes.ok, true);
+    assert.equal(saveRes.settings.mapServices.startupScale, '50');
     assert.ok(reverseReleaseCalls >= 1, 'should release offline reverse-geo index when disabled');
     assert.ok(saveRes.settings && saveRes.settings.general && saveRes.settings.mapServices);
     assert.ok(saveRes.paths && typeof saveRes.paths.current === 'string');
@@ -486,6 +488,7 @@ test('Contract #7: track preview freezes native menus, blocks import during prog
       ['file-close-folder', { enabled: true }],
       ['file-save-gps', { enabled: false }],
       ['file-settings', { enabled: true }],
+      ['view-lock-layout', { enabled: true }],
       ['edit-undo', { enabled: false }],
       ['edit-redo', { enabled: false }],
       ['edit-copy-gps', { enabled: false }],
@@ -529,6 +532,7 @@ test('Contract #7: track preview freezes native menus, blocks import during prog
       gpsDirty: false,
       gpsSaving: false,
       trackPreviewActive: false,
+      previewExpandedActive: false,
       trackPendingUnsaved: false,
     };
     const settingsStore = createSettingsStore({ rootDir: tmpDir, runtime });
@@ -602,6 +606,36 @@ test('Contract #7: track preview freezes native menus, blocks import during prog
     assert.equal(menuItems.get('edit-undo').enabled, true);
     assert.equal(menuItems.get('edit-copy-gps').enabled, true);
     assert.equal(menuItems.get('edit-import-track').enabled, true);
+    assert.equal(menuItems.get('view-lock-layout').enabled, true);
+
+    // 5. 图片预览放大显示态（inPreviewExpanded）：连同「锁定窗口比例」在内全部冻结，复原后全部恢复普通模式状态
+    handlers.get('edit:set-state')(null, {
+      canUndo: true,
+      canCopyGps: true,
+      canImportTrack: true,
+      inTrackPreview: false,
+      inPreviewExpanded: true,
+      hasPendingTrackMatch: false,
+    });
+    assert.equal(runtime.previewExpandedActive, true);
+    assert.equal(menuItems.get('file-open-folder').enabled, false);
+    assert.equal(menuItems.get('file-settings').enabled, false);
+    assert.equal(menuItems.get('view-lock-layout').enabled, false);
+    assert.equal(menuItems.get('edit-undo').enabled, false);
+    assert.equal(menuItems.get('edit-copy-gps').enabled, false);
+
+    handlers.get('edit:set-state')(null, {
+      canUndo: true,
+      canCopyGps: true,
+      canImportTrack: true,
+      inTrackPreview: false,
+      inPreviewExpanded: false,
+      hasPendingTrackMatch: false,
+    });
+    assert.equal(runtime.previewExpandedActive, false);
+    assert.equal(menuItems.get('file-open-folder').enabled, true);
+    assert.equal(menuItems.get('view-lock-layout').enabled, true);
+    assert.equal(menuItems.get('edit-undo').enabled, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -31,12 +31,52 @@ function setBusy(kind, value) {
   updateActionState();
 }
 
+function formatPreviewLocationText(photo) {
+  if (!photo) return '—';
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    const previewInfo =
+      typeof getTrackPreviewGpsForPhoto === 'function' ? getTrackPreviewGpsForPhoto(photo) : null;
+    const previewGps = previewInfo?.gps || null;
+    if (!previewGps) return previewInfo?.label || '未匹配轨迹坐标';
+    const base = `${formatCoord(previewGps.latitude, 'N', 'S')}, ${formatCoord(previewGps.longitude, 'E', 'W')}（${previewInfo.label}）`;
+    const place =
+      typeof getCachedReversePlace === 'function'
+        ? getCachedReversePlace(previewGps.latitude, previewGps.longitude)
+        : '';
+    return place ? `${base} · ${place}` : base;
+  }
+
+  const loc = photo.location;
+  const gpsState = getPhotoGpsState(photo);
+  const gps = gpsState.gps;
+  if (!gps) return '无 GPS 信息';
+  const place =
+    typeof getCachedReversePlace === 'function' ? getCachedReversePlace(gps.latitude, gps.longitude) : '';
+  if (loc && !gpsState.isTemp) {
+    return place && place !== loc.name ? `${loc.name} · ${place}` : loc.name;
+  }
+  const base = `${formatCoord(gps.latitude, 'N', 'S')}, ${formatCoord(gps.longitude, 'E', 'W')}${gpsState.isTemp ? '（临时）' : ''}`;
+  return place ? `${base} · ${place}` : base;
+}
+
+function refreshActivePreviewLocation(photo = state.photos[state.selectedIndex]) {
+  if (!photo || state.mode === 'empty') return;
+  const placeLabel = formatPreviewLocationText(photo);
+  if (els.previewLocation) {
+    els.previewLocation.textContent = placeLabel;
+    els.previewLocation.title = placeLabel;
+  }
+  if (els.previewImage) {
+    els.previewImage.alt = `${photo.title}${placeLabel ? ` — ${placeLabel}` : ''}`;
+  }
+}
+
 function applyModeUI() {
   const isLocal = state.mode === 'local';
   const isEmpty = state.mode === 'empty';
   document.body.classList.toggle('is-local', isLocal);
   document.body.classList.toggle('is-empty', isEmpty);
-  els.albumName.textContent = state.albumName;
+  if (els.albumName) els.albumName.textContent = state.albumName;
   if (els.mapChip) els.mapChip.hidden = isEmpty;
 
   if (els.previewEmpty) els.previewEmpty.hidden = !isEmpty;
@@ -46,6 +86,7 @@ function applyModeUI() {
   if (els.previewPrevBtn) els.previewPrevBtn.hidden = isEmpty;
   if (els.previewNextBtn) els.previewNextBtn.hidden = isEmpty;
   if (els.previewCaption) els.previewCaption.hidden = isEmpty;
+  if (typeof syncPreviewNavButtons === 'function') syncPreviewNavButtons();
 }
 
 function buildExifRows(photo) {
@@ -185,6 +226,7 @@ function refreshActivePhotoSpotlightPlace() {
   if (els.mapSpotCoords) {
     renderSpotCoordsWithPlace(els.mapSpotCoords, `${lat}, ${lng}`, place);
   }
+  refreshActivePreviewLocation(photo);
   if (!place && typeof requestActivePhotoReverseGeocode === 'function') {
     const reqLat = gps.latitude;
     const reqLng = gps.longitude;
@@ -195,6 +237,7 @@ function refreshActivePhotoSpotlightPlace() {
       renderExif(curr);
       updateMapHeaderCoordChip();
       refreshActivePhotoSpotlightPlace();
+      refreshActivePreviewLocation(curr);
     });
   }
 }
@@ -496,6 +539,7 @@ function updateMap(photo, { focusMap = true } = {}) {
         renderExif(curr);
         updateMapHeaderCoordChip();
         refreshActivePhotoSpotlightPlace();
+        refreshActivePreviewLocation(curr);
       });
     }
     if (gpsState.isTemp) {
@@ -520,15 +564,8 @@ function updateSelection({ animatePreview = false, scrollThumb = false, focusMap
   const photo = state.photos[state.selectedIndex];
   if (!photo) return;
 
-  const loc = photo.location;
-  const gpsState = getPhotoGpsState(photo);
-  const gps = gpsState.gps;
   const total = state.photos.length;
-  const placeLabel = gps
-    ? loc && !gpsState.isTemp
-      ? loc.name
-      : `${formatCoord(gps.latitude, 'N', 'S')}, ${formatCoord(gps.longitude, 'E', 'W')}${gpsState.isTemp ? '（临时）' : ''}`
-    : '无 GPS 信息';
+  const placeLabel = formatPreviewLocationText(photo);
 
   delete els.previewImage.dataset.fallback;
   els.previewImage.src = photo.src || FALLBACK_PREVIEW;
@@ -577,6 +614,8 @@ function updateSelection({ animatePreview = false, scrollThumb = false, focusMap
   els.previewIndex.textContent = formatIndex(state.selectedIndex);
   els.previewTitle.textContent = photo.title;
   els.previewLocation.textContent = placeLabel;
+  els.previewLocation.title = placeLabel;
+  if (typeof syncPreviewNavButtons === 'function') syncPreviewNavButtons();
 
   forEachVisibleThumb((thumb, index) => {
     const active = index === state.selectedIndex;

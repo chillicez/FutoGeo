@@ -271,6 +271,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
 
   ipcMain.handle('folder:close', async () => {
     runtime.trackPreviewActive = false;
+    runtime.previewExpandedActive = false;
     runtime.trackPendingUnsaved = false;
     menuWindow.syncTrackPreviewMenu?.();
     await folderLoader.closeCurrentFolder();
@@ -737,10 +738,14 @@ function registerAllIpcHandlers(ipcMain, ctx) {
 
   ipcMain.handle('edit:set-state', (_event, payload) => {
     const inPreview = Boolean(payload?.inTrackPreview);
-    const prevPreview = Boolean(runtime.trackPreviewActive);
+    const inExpanded = Boolean(payload?.inPreviewExpanded);
+    const prevFrozen = Boolean(runtime.trackPreviewActive || runtime.previewExpandedActive);
+    const prevExpanded = Boolean(runtime.previewExpandedActive);
     runtime.trackPreviewActive = inPreview;
+    runtime.previewExpandedActive = inExpanded;
     runtime.trackPendingUnsaved = Boolean(payload?.hasPendingTrackMatch);
-    if (prevPreview !== inPreview) {
+    const modalFrozen = Boolean(inPreview || inExpanded);
+    if (prevFrozen !== modalFrozen || prevExpanded !== inExpanded) {
       if (typeof menuWindow.syncTrackPreviewMenu === 'function') {
         menuWindow.syncTrackPreviewMenu();
       } else {
@@ -751,7 +756,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     const menu = Menu.getApplicationMenu();
     const setEnabled = (id, value) => {
       const item = menu?.getMenuItemById(id);
-      if (item && value !== undefined) item.enabled = !inPreview && Boolean(value);
+      if (item && value !== undefined) item.enabled = !modalFrozen && Boolean(value);
     };
     setEnabled('edit-undo', payload?.canUndo);
     setEnabled('edit-redo', payload?.canRedo);

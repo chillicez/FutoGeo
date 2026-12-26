@@ -338,10 +338,12 @@ async function checkAndRestoreGpsDraft(folderPath) {
 function syncHistoryState() {
   const dirty = state.photos.some((photo) => hasValidGps(photo?.tempGps));
   const inTrackPreview = typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive();
+  const inPreviewExpanded = typeof isPreviewExpanded === 'function' && isPreviewExpanded();
+  const modalFrozen = inTrackPreview || inPreviewExpanded;
   const hasPendingTrackMatch =
     typeof hasUnappliedTrackMatchSession === 'function' && hasUnappliedTrackMatchSession();
-  const canUndo = !inTrackPreview && history.undoStack.length > 0;
-  const canRedo = !inTrackPreview && history.redoStack.length > 0;
+  const canUndo = !modalFrozen && history.undoStack.length > 0;
+  const canRedo = !modalFrozen && history.redoStack.length > 0;
   const gpsCaps = getSelectionGpsCapabilities();
   const editResult = api?.setEditState?.({
     canUndo,
@@ -353,6 +355,7 @@ function syncHistoryState() {
     canImportTrack: gpsCaps.canImportTrack,
     canClearGps: gpsCaps.canClear,
     inTrackPreview,
+    inPreviewExpanded,
     hasPendingTrackMatch,
   });
   if (editResult && typeof editResult.catch === 'function') editResult.catch(() => {});
@@ -373,7 +376,10 @@ function isSelectionAllReady(indices) {
 /** 计算当前选区下 复制 / 粘贴 / 取消复制 / 清除 GPS 的可用性。 */
 function getSelectionGpsCapabilities() {
   const indices = Array.from(state.selectedIndices).filter((i) => i >= 0 && i < state.photos.length);
-  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+  if (
+    (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) ||
+    (typeof isPreviewExpanded === 'function' && isPreviewExpanded())
+  ) {
     return {
       canCopy: false,
       canPaste: false,

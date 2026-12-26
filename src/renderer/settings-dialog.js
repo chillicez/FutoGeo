@@ -286,6 +286,26 @@ function fillSettingsForm(source = mapServices || DEFAULT_MAP_SERVICES) {
 
   const startup = document.querySelector(`input[name="startupLocation"][value="${s.startupLocation || 'restore'}"]`);
   if (startup) startup.checked = true;
+  if (els.setStartupScale) {
+    const validScales = [
+      'restore',
+      'default',
+      '50',
+      '100',
+      '200',
+      '500',
+      '1000',
+      '2000',
+      '5000',
+      '10000',
+      '20000',
+      '50000',
+      '100000',
+      '500000',
+    ];
+    const scaleVal = String(s.startupScale || 'restore');
+    els.setStartupScale.value = validScales.includes(scaleVal) ? scaleVal : 'restore';
+  }
 
   const enabled = new Set(s.enabledProviders || []);
   if (els.setEnableEsri) els.setEnableEsri.checked = enabled.has('esri');
@@ -343,6 +363,7 @@ function collectSettingsForm() {
     defaultSearchEngine: els.setDefaultSearchEngine?.value === 'tianditu' ? 'tianditu' : 'nominatim',
     preferLocalGazetteer: Boolean(els.setPreferLocalGazetteer?.checked),
     startupLocation: startup?.value || 'restore',
+    startupScale: els.setStartupScale?.value || 'restore',
     autoSwitchRegion: Boolean(els.setAutoSwitchRegion?.checked),
     autoGcjCorrection: Boolean(els.setAutoGcj?.checked),
     enabledProviders,
@@ -591,6 +612,9 @@ function applyMapServices(next, { applyDefaultProvider = false } = {}) {
       updateMapHeaderCoordChip();
       if (typeof refreshActivePhotoSpotlightPlace === 'function') {
         refreshActivePhotoSpotlightPlace();
+      }
+      if (typeof refreshActivePreviewLocation === 'function') {
+        refreshActivePreviewLocation(state.photos[state.selectedIndex]);
       }
     }
     if (typeof updateSearchCoordChipUI === 'function' && searchResultGps) {

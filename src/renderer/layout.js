@@ -226,8 +226,88 @@ function updateStripButtons() {
 }
 
 let filmstripExpanded = false;
+let previewExpanded = false;
+
+function isPreviewExpanded() {
+  return Boolean(previewExpanded);
+}
+
+function syncPreviewNavButtons() {
+  const isEmpty = state.mode === 'empty' || state.photos.length === 0;
+  if (els.previewExpandBtn) {
+    els.previewExpandBtn.hidden = isEmpty;
+    els.previewExpandBtn.disabled = isEmpty;
+  }
+  const inTrackPreview = typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive();
+  const steppableCount = inTrackPreview
+    ? trackMatchState?.participantOrderedIndices?.length || 0
+    : state.photos.length;
+  const disableNav = isEmpty || steppableCount <= 1;
+  if (els.previewPrevBtn) els.previewPrevBtn.disabled = disableNav;
+  if (els.previewNextBtn) els.previewNextBtn.disabled = disableNav;
+}
+
+function hasBlockingModalOverlayOpen() {
+  return Boolean(
+    (els.settingsOverlay && !els.settingsOverlay.hidden) ||
+      (els.gpsInputOverlay && !els.gpsInputOverlay.hidden) ||
+      (els.trackMatchOverlay && !els.trackMatchOverlay.hidden) ||
+      (els.saveProgress && !els.saveProgress.hidden) ||
+      (els.loadingOverlay && !els.loadingOverlay.hidden)
+  );
+}
+
+function setPreviewExpanded(expanded) {
+  let next = Boolean(expanded) && state.mode !== 'empty' && state.photos.length > 0;
+  if (next && (busy.open || busy.save || hasBlockingModalOverlayOpen())) {
+    return;
+  }
+  if (previewExpanded === next) {
+    syncPreviewNavButtons();
+    return;
+  }
+
+  if (next) {
+    if (filmstripExpanded) setFilmstripExpanded(false);
+    if (typeof hideMapContextMenu === 'function') hideMapContextMenu();
+    if (typeof hideFilmstripContextMenu === 'function') hideFilmstripContextMenu();
+    if (typeof hideExplorerContextMenu === 'function') hideExplorerContextMenu();
+    if (typeof hideSearchDropdown === 'function') hideSearchDropdown();
+    if (els.stripFailPopover) els.stripFailPopover.hidden = true;
+    if (document.activeElement && !els.previewPanel?.contains(document.activeElement)) {
+      document.activeElement.blur?.();
+    }
+  }
+
+  previewExpanded = next;
+  document.body.classList.toggle('is-preview-expanded', next);
+  els.previewPanel?.classList.toggle('is-expanded', next);
+  if (els.previewPanelPlaceholder) els.previewPanelPlaceholder.hidden = !next;
+  if (els.previewBackdrop) els.previewBackdrop.hidden = !next;
+  if (els.previewExpandBtn) {
+    els.previewExpandBtn.classList.toggle('is-active', next);
+    els.previewExpandBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
+    els.previewExpandBtn.setAttribute('aria-label', next ? '复原图片预览窗口' : '放大图片预览窗口');
+    els.previewExpandBtn.title = next
+      ? '复原为普通显示（Esc / 双击图片 / 点击外部）'
+      : '放大显示图片预览（也可双击图片放大）';
+  }
+  if (els.previewExpandText) els.previewExpandText.textContent = next ? '复原' : '放大';
+  if (els.previewExpandIcon) {
+    els.previewExpandIcon.setAttribute('href', next ? '#i-shrink' : '#i-expand');
+  }
+  syncPreviewNavButtons();
+  if (typeof syncHistoryState === 'function') syncHistoryState();
+}
+
+function togglePreviewExpanded() {
+  setPreviewExpanded(!previewExpanded);
+}
 
 function setFilmstripExpanded(expanded) {
+  if (expanded && typeof isPreviewExpanded === 'function' && isPreviewExpanded()) {
+    return;
+  }
   if (expanded && typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
     return;
   }

@@ -29,6 +29,8 @@ test('all renderer scripts declared in index.html load cleanly in order without 
     console,
     setTimeout,
     clearTimeout,
+    requestAnimationFrame: noop,
+    cancelAnimationFrame: noop,
     window: null,
     globalThis: null,
     document: {
@@ -37,6 +39,8 @@ test('all renderer scripts declared in index.html load cleanly in order without 
       getElementById: () => fakeEl,
       querySelector: () => fakeEl,
       querySelectorAll: () => [],
+      createElement: () => fakeEl,
+      createDocumentFragment: () => fakeEl,
       body: fakeEl,
     },
     navigator: { platform: 'Win32' },
@@ -117,4 +121,105 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   assert.equal(frozenCaps.canReloadGps, false);
   assert.equal(frozenCaps.canClear, false);
   vm.runInContext('trackMatchState.mapPreviewActive = false;', sandbox);
+
+  // 回归测试：图片预览下方坐标接入反查地理位置 + 图片预览放大/复原模式冻结与退出复位普通模式
+  vm.runInContext(
+    `
+    state.mode = 'local';
+    mapServices = { reverseGeocode: { enabled: true, useLocalDb: true, language: 'zh', useTiandituForNonZh: false } };
+    putRendererReverseCache(35.68, 139.76, '日本 · 东京都 · 千代田区');
+    `,
+    sandbox
+  );
+  const locWithRev = sandbox.formatPreviewLocationText(
+    vm.runInContext('state.photos[0]', sandbox)
+  );
+  assert.match(locWithRev, /35\.68000° N.*日本 · 东京都 · 千代田区/);
+
+  // 默认启动为普通显示模式
+  assert.equal(sandbox.isPreviewExpanded(), false);
+
+  // 常规态与轨迹地图预览态均支持进入图片放大模式，且冻结全部选区编辑操作
+  sandbox.cacheElements();
+  vm.runInContext(
+    `
+    els.settingsOverlay = { hidden: true };
+    els.gpsInputOverlay = { hidden: true };
+    els.trackMatchOverlay = { hidden: true };
+    els.saveProgress = { hidden: true };
+    els.loadingOverlay = { hidden: true };
+    `,
+    sandbox
+  );
+  sandbox.setPreviewExpanded(true);
+  assert.equal(sandbox.isPreviewExpanded(), true);
+  assert.equal(sandbox.getSelectionGpsCapabilities().canCopy, false);
+  assert.equal(sandbox.getSelectionGpsCapabilities().canInput, false);
+
+  // 轨迹地图预览态下同样允许切换图片放大与复原
+  sandbox.setPreviewExpanded(false);
+  assert.equal(sandbox.isPreviewExpanded(), false);
+  vm.runInContext('trackMatchState.mapPreviewActive = true;', sandbox);
+  sandbox.togglePreviewExpanded();
+  assert.equal(sandbox.isPreviewExpanded(), true);
+  sandbox.togglePreviewExpanded();
+  assert.equal(sandbox.isPreviewExpanded(), false);
+  vm.runInContext('trackMatchState.mapPreviewActive = false;', sandbox);
+
+  // 关闭文件夹/置空时强制复位回普通显示模式
+  sandbox.setPreviewExpanded(true);
+  assert.equal(sandbox.isPreviewExpanded(), true);
+  sandbox.setEmptyState();
+  assert.equal(sandbox.isPreviewExpanded(), false);
+
+  // 回归测试：初始地图比例换算（支持 restore / default / 50m~500km，超限时夹取到底图 maxZoom）
+  const prov17 = { minZoom: 3, maxZoom: 17 };
+  const prov18 = { minZoom: 3, maxZoom: 18 };
+  vm.runInContext(`mapServices = { startupScale: 'restore' };`, sandbox);
+  assert.equal(sandbox.resolveStartupZoom(prov18, 35.68, 15), 15);
+  assert.equal(sandbox.resolveStartupZoom(prov18, 35.68, null), 11);
+
+  vm.runInContext(`mapServices = { startupScale: 'default' };`, sandbox);
+  assert.equal(sandbox.resolveStartupZoom(prov18, 35.68, 16), 11);
+
+  vm.runInContext(`mapServices = { startupScale: '50' };`, sandbox);
+  assert.equal(sandbox.resolveStartupZoom(prov18, 35.68, 11), 18);
+  assert.equal(sandbox.resolveStartupZoom(prov17, 35.68, 11), 17, 'should clamp 50m to provider maxZoom=17');
+
+  vm.runInContext(`mapServices = { startupScale: '500000' };`, sandbox);
+  const wideZ = sandbox.resolveStartupZoom(prov18, 35.68, 15);
+  assert.ok(wideZ >= 3 && wideZ <= 6, `expected 500km zoom in 3..6, got ${wideZ}`);
+
+  // 回归测试：锁定高缩放比例（如 Z17）时多选很近的照片，不得被 MAP_PHOTO_ZOOM=14 误判为超出范围而强制解锁缩小
+  vm.runInContext(
+    `
+    let unlockedToast = '';
+    let lastFlyZoom = null;
+    mapProvider = { id: 'esri', crs: 'wgs84', minZoom: 3, maxZoom: 18 };
+    mapServices = { autoSwitchRegion: false, autoGcjCorrection: true };
+    L.latLng = (lat, lng) => ({ lat, lng });
+    L.point = (x, y) => ({ x, y });
+    L.latLngBounds = (pts) => ({ getCenter: () => pts[0] });
+    window.matchMedia = () => ({ matches: true });
+    map = {
+      getZoom: () => 17,
+      getBoundsZoom: () => 18,
+      setView: (_c, z) => { lastFlyZoom = z; },
+      flyTo: (_c, z) => { lastFlyZoom = z; },
+      fitBounds: (_b, opts) => { lastFlyZoom = opts?.maxZoom; },
+      flyToBounds: (_b, opts) => { lastFlyZoom = opts?.maxZoom; },
+    };
+    setMapLockZoom(true);
+    focusMapOnSelection(
+      [
+        { gps: { latitude: 35.6812, longitude: 139.7671 } },
+        { gps: { latitude: 35.6813, longitude: 139.7672 } },
+      ],
+      { latitude: 35.6812, longitude: 139.7671 }
+    );
+    `,
+    sandbox
+  );
+  assert.equal(vm.runInContext('mapLockZoom', sandbox), true, 'lock zoom must remain active for nearby photos at Z17');
+  assert.equal(vm.runInContext('lastFlyZoom', sandbox), 17, 'must stay at locked Z17 instead of zooming out to Z14');
 });

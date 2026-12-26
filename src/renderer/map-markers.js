@@ -416,12 +416,18 @@ function focusMapOnSelection(selectedGps, primaryPhotoGps) {
   const latlngs = selectedGps.map((item) => toProviderLatLng(mapProvider, item.gps.latitude, item.gps.longitude));
   const bounds = L.latLngBounds(latlngs);
   const extremeSpan = lngSpan > 160 || latSpan > 110;
-  const targetMaxZoom = Math.min(mapProvider.maxZoom, MAP_PHOTO_ZOOM);
-  const fitZoom = extremeSpan
+  // 计算当前视口真正能容纳全部选中照片的最大缩放级别（仅受底图 maxZoom 限制，不被 MAP_PHOTO_ZOOM=14 截断）
+  const rawBoundsZoom = extremeSpan
     ? mapProvider.minZoom
-    : Math.min(targetMaxZoom, Math.max(mapProvider.minZoom, map.getBoundsZoom(bounds, false, L.point(64, 64))));
+    : map.getBoundsZoom(bounds, false, L.point(64, 64));
+  const maxFitZoom = extremeSpan
+    ? mapProvider.minZoom
+    : Math.min(mapProvider.maxZoom, Math.max(mapProvider.minZoom, rawBoundsZoom));
+  // 未锁定比例时：若当前本来就放大在高于 14 级观察细节，且照片彼此接近，保留当前缩放上限避免强行缩回 Z14
+  const currentZoom = map.getZoom();
+  const targetMaxZoom = Math.min(mapProvider.maxZoom, Math.max(MAP_PHOTO_ZOOM, currentZoom));
 
-  if (mapLockZoom && fitZoom < map.getZoom() - 0.01) {
+  if (mapLockZoom && maxFitZoom < currentZoom - 0.01) {
     setMapLockZoom(false, { toast: '所选照片范围超出当前比例，已自动解除比例锁定' });
   }
 
@@ -640,8 +646,40 @@ function bindMapEvents() {
   }
 }
 
+/**
+ * 根据「初始地图比例」设置计算程序启动时的 Leaflet 缩放级别：
+ * - 'restore'：优先恢复上次关闭时的缩放级别，无记录时使用程序默认（MAP_DEFAULT_ZOOM）
+ * - 'default'：始终使用程序默认（MAP_DEFAULT_ZOOM）
+ * - 数值（米，如 '50' ~ '500000'）：按当前纬度与比例尺基准宽度（约 100px）换算缩放级别，
+ *   若超出底图支持的最大分辨率则自动夹取到底图 maxZoom。
+ */
+function resolveStartupZoom(provider, latitude, savedZoom = null) {
+  const minZ = Number.isFinite(provider?.minZoom) ? provider.minZoom : 3;
+  const maxZ = Number.isFinite(provider?.maxZoom) ? provider.maxZoom : 18;
+  const clampZ = (z) => Math.min(maxZ, Math.max(minZ, z));
+  const mode = String(mapServices?.startupScale || 'restore');
+
+  if (mode === 'restore') {
+    const hasSaved =
+      savedZoom !== null && savedZoom !== undefined && savedZoom !== '' && Number.isFinite(Number(savedZoom));
+    return hasSaved ? clampZ(Number(savedZoom)) : clampZ(MAP_DEFAULT_ZOOM);
+  }
+  if (mode === 'default') {
+    return clampZ(MAP_DEFAULT_ZOOM);
+  }
+
+  const meters = Number(mode);
+  if (Number.isFinite(meters) && meters > 0) {
+    const latRad = ((Number.isFinite(Number(latitude)) ? Number(latitude) : 0) * Math.PI) / 180;
+    const cosLat = Math.max(0.1, Math.cos(latRad));
+    const computed = Math.round(Math.log2((156543.03392 * cosLat * 100) / meters));
+    return clampZ(computed);
+  }
+  return clampZ(MAP_DEFAULT_ZOOM);
+}
+
 /** 初次运行：尝试通过 IP 粗略定位显示当前位置；失败则显示计算机时区的大城市。不添加 Marker。 */
-async function resolveInitialLocation(fallback) {
+async function resolveInitialLocation(fallback, savedZoom = null) {
   let current = null;
   try {
     current = await api?.getCurrentLocation?.();
@@ -652,8 +690,9 @@ async function resolveInitialLocation(fallback) {
 
   if (current && Number.isFinite(current.latitude) && Number.isFinite(current.longitude)) {
     const { latitude, longitude } = current;
-    homeView = { latitude, longitude, zoom: MAP_DEFAULT_ZOOM };
-    map.setView(toProviderLatLng(mapProvider, latitude, longitude), MAP_DEFAULT_ZOOM, { animate: false });
+    const targetZoom = resolveStartupZoom(mapProvider, latitude, savedZoom);
+    homeView = { latitude, longitude, zoom: targetZoom };
+    map.setView(toProviderLatLng(mapProvider, latitude, longitude), targetZoom, { animate: false });
     updateZoomUI();
     scheduleSaveMapState(0);
     const place = [current.city, current.country].filter(Boolean).join('，') || '当前位置';
@@ -661,9 +700,11 @@ async function resolveInitialLocation(fallback) {
     return;
   }
 
+  const fallbackZoom = resolveStartupZoom(mapProvider, fallback.latitude, savedZoom);
+  homeView = { latitude: fallback.latitude, longitude: fallback.longitude, zoom: fallbackZoom };
   map.setView(
     toProviderLatLng(mapProvider, fallback.latitude, fallback.longitude),
-    MAP_DEFAULT_ZOOM,
+    fallbackZoom,
     { animate: false }
   );
   updateZoomUI();
@@ -689,19 +730,23 @@ async function initMap() {
   let initialZoom;
   const savedLat = Number(saved?.latitude ?? saved?.center?.latitude);
   const savedLng = Number(saved?.longitude ?? saved?.center?.longitude);
+  const savedZoom =
+    saved?.zoom !== null && saved?.zoom !== undefined && saved?.zoom !== '' && Number.isFinite(Number(saved?.zoom))
+      ? Number(saved.zoom)
+      : null;
   if (saved && Number.isFinite(savedLat) && Number.isFinite(savedLng)) {
     mapProvider = getProvider(saved.providerId);
     const savedLayer = saved.layer ?? saved.layerType;
     mapLayerType = savedLayer === 'street' ? 'street' : 'satellite';
     initialCenter = { latitude: savedLat, longitude: savedLng };
-    initialZoom = Math.min(mapProvider.maxZoom, Math.max(mapProvider.minZoom, Number(saved.zoom) || MAP_DEFAULT_ZOOM));
+    initialZoom = resolveStartupZoom(mapProvider, initialCenter.latitude, savedZoom);
     homeView = { latitude: initialCenter.latitude, longitude: initialCenter.longitude, zoom: initialZoom };
   } else {
     mapProvider = getProvider(mapServices?.defaultProvider || MAP_DEFAULT_PROVIDER);
     mapLayerType = mapServices?.defaultLayer === 'street' ? 'street' : 'satellite';
     initialCenter = { latitude: fallback.latitude, longitude: fallback.longitude };
-    initialZoom = MAP_DEFAULT_ZOOM;
-    homeView = { latitude: fallback.latitude, longitude: fallback.longitude, zoom: MAP_DEFAULT_ZOOM };
+    initialZoom = resolveStartupZoom(mapProvider, initialCenter.latitude, savedZoom);
+    homeView = { latitude: initialCenter.latitude, longitude: initialCenter.longitude, zoom: initialZoom };
   }
 
   map = L.map(els.leafletMap, {
@@ -722,11 +767,12 @@ async function initMap() {
 
   const startupLocation = mapServices?.startupLocation || 'restore';
   if (startupLocation === 'ip') {
-    resolveInitialLocation(fallback);
+    resolveInitialLocation(fallback, savedZoom);
   } else if (startupLocation === 'timezone') {
     if (saved) {
-      homeView = { latitude: fallback.latitude, longitude: fallback.longitude, zoom: MAP_DEFAULT_ZOOM };
-      map.setView(toProviderLatLng(mapProvider, fallback.latitude, fallback.longitude), MAP_DEFAULT_ZOOM, {
+      const tzZoom = resolveStartupZoom(mapProvider, fallback.latitude, savedZoom);
+      homeView = { latitude: fallback.latitude, longitude: fallback.longitude, zoom: tzZoom };
+      map.setView(toProviderLatLng(mapProvider, fallback.latitude, fallback.longitude), tzZoom, {
         animate: false,
       });
       updateZoomUI();
@@ -734,6 +780,6 @@ async function initMap() {
     showToast(`已显示时区城市：${fallback.name}`, 'info', 3000);
   } else if (!saved) {
     // 「恢复上次位置」在没有历史记录时先尝试 IP，失败回退时区城市。
-    resolveInitialLocation(fallback);
+    resolveInitialLocation(fallback, savedZoom);
   }
 }

@@ -39,6 +39,32 @@ function bindEvents() {
   });
   els.previewPrevBtn.addEventListener('click', () => stepPhoto(-1));
   els.previewNextBtn.addEventListener('click', () => stepPhoto(1));
+  els.previewPrevBtn.addEventListener('dblclick', (event) => event.stopPropagation());
+  els.previewNextBtn.addEventListener('dblclick', (event) => event.stopPropagation());
+  els.previewExpandBtn?.addEventListener('click', () => togglePreviewExpanded());
+  els.previewStage?.addEventListener('dblclick', (event) => {
+    if (state.mode === 'empty' || state.photos.length === 0) return;
+    if (event.target instanceof Element && event.target.closest('.preview-nav')) return;
+    event.preventDefault();
+    togglePreviewExpanded();
+  });
+  els.previewPanel?.addEventListener('contextmenu', (event) => {
+    if (typeof isPreviewExpanded === 'function' && isPreviewExpanded()) {
+      event.preventDefault();
+    }
+  });
+  els.previewBackdrop?.addEventListener('click', () => setPreviewExpanded(false));
+  els.previewBackdrop?.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    setPreviewExpanded(false);
+  });
+  els.previewBackdrop?.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+    },
+    { passive: false }
+  );
 
   // 预览图加载失败时退回占位图。
   els.previewImage.addEventListener('error', () => {
@@ -348,6 +374,38 @@ function bindEvents() {
 
   // 键盘：左右切换照片，Home / End 跳转首尾，Ctrl/Cmd + O / S 对应菜单动作，Ctrl/Cmd + Z / Shift+Z 撤销重做。
   window.addEventListener('keydown', (event) => {
+    // 图片预览放大模式：仅允许左右方向键前后翻页与 Esc 复原，其余所有快捷键一律冻结
+    if (typeof isPreviewExpanded === 'function' && isPreviewExpanded()) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPreviewExpanded(false);
+        return;
+      }
+      if (!event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          stepPhoto(-1);
+          return;
+        }
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          stepPhoto(1);
+          return;
+        }
+      }
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.key === 'Delete' ||
+        event.key === 'Home' ||
+        event.key === 'End' ||
+        event.key === 'F5'
+      ) {
+        event.preventDefault();
+      }
+      return;
+    }
+
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
       return;
@@ -497,13 +555,17 @@ function bindEvents() {
 
   // 原生菜单事件。
   if (api) {
-    const notInTrackPreview = () => !(typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive());
+    const notInPreviewExpanded = () => !(typeof isPreviewExpanded === 'function' && isPreviewExpanded());
+    const notInTrackPreview = () =>
+      notInPreviewExpanded() && !(typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive());
     const unsubscribeSettings = api.onMenuSettings?.(() => { if (notInTrackPreview()) openSettings(); });
     const unsubscribeOpen = api.onMenuOpenFolder(() => { if (notInTrackPreview()) handleOpenFolder(); });
     const unsubscribeClose = api.onMenuCloseFolder?.(() => { if (notInTrackPreview()) handleCloseFolder(); });
     const unsubscribeRefresh = api.onMenuRefreshFolder?.(() => { if (notInTrackPreview()) handleRefreshFolder(); });
     const unsubscribeSave = api.onMenuSaveGps(() => { if (notInTrackPreview()) handleSaveGps(); });
-    const unsubscribeLock = api.onMenuLockLayout?.((locked) => setLayoutLocked(locked, { announce: true }));
+    const unsubscribeLock = api.onMenuLockLayout?.((locked) => {
+      if (notInPreviewExpanded()) setLayoutLocked(locked, { announce: true });
+    });
     const unsubscribeUndo = api.onMenuUndo?.(() => { if (notInTrackPreview()) undoGps(); });
     const unsubscribeRedo = api.onMenuRedo?.(() => { if (notInTrackPreview()) redoGps(); });
     const unsubscribeCopyGps = api.onMenuCopyGps?.(() => { if (notInTrackPreview()) copySelectedGps(); });
@@ -533,6 +595,7 @@ function bindEvents() {
         canUndo: false,
         canRedo: false,
         inTrackPreview: false,
+        inPreviewExpanded: false,
         hasPendingTrackMatch: false,
       });
       if (resetEdit && typeof resetEdit.catch === 'function') resetEdit.catch(() => {});
