@@ -416,6 +416,7 @@ function selectSearchResult(item) {
   if (!map || !item) return;
   hideSearchDropdown();
   userFocusedMap = true;
+  startupInitialFocusPending = false;
   searchResultGps = {
     latitude: Number(item.latitude),
     longitude: Number(item.longitude),
@@ -450,7 +451,7 @@ function selectSearchResult(item) {
     updateSearchCoordChipUI();
   }
 
-  const zoom = Math.max(map.getZoom(), Math.min(mapProvider.maxZoom, 13));
+  const zoom = resolveDefaultZoom(mapProvider, searchResultGps.latitude);
   if (prefersReducedMotion()) map.setView(latlng, zoom, { animate: false });
   else map.flyTo(latlng, zoom, { duration: 0.75 });
   showToast(`已定位到：${searchResultGps.name || '搜索位置'}`, 'info', 2400);
@@ -748,6 +749,7 @@ function updateSelection({ scrollThumb = false, focusMap = true } = {}) {
 function selectPhoto(index, { scrollThumb = true, animatePreview = true } = {}) {
   const total = state.photos.length;
   if (total === 0) return;
+  startupInitialFocusPending = false;
 
   const nextIndex = ((index % total) + total) % total;
   const samePrimary = nextIndex === state.selectedIndex;
@@ -772,6 +774,7 @@ function selectPhoto(index, { scrollThumb = true, animatePreview = true } = {}) 
 function handleThumbClick(index, event) {
   const total = state.photos.length;
   if (total === 0) return;
+  startupInitialFocusPending = false;
 
   if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
     if (!isPhotoInTrackPreview(index)) return;

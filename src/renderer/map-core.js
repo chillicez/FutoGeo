@@ -118,6 +118,10 @@ let mapLayerType = MAP_DEFAULT_LAYER;
 let homeView = null;
 let mapStateSaveTimer = 0;
 let userFocusedMap = false;
+/** 启动时读取到的 map-state.json 缩放级别，供启动自动载入文件夹聚焦首张照片时应用「初始地图比例」。 */
+let startupSavedZoom = null;
+/** 启动自动载入上次文件夹后，首张照片首次聚焦地图时是否沿用「初始地图比例」。 */
+let startupInitialFocusPending = false;
 let TencentSatelliteLayer = null;
 /** 「地图服务」设置：控制默认接口、可用源、坐标系纠偏与海拔查询。 */
 let mapServices = null;

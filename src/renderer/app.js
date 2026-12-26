@@ -182,10 +182,12 @@ function bindEvents() {
 
   els.zoomInBtn.addEventListener('click', () => {
     userFocusedMap = true;
+    startupInitialFocusPending = false;
     map?.zoomIn();
   });
   els.zoomOutBtn.addEventListener('click', () => {
     userFocusedMap = true;
+    startupInitialFocusPending = false;
     map?.zoomOut();
   });
   els.zoomResetBtn.addEventListener('click', resetMapView);
@@ -194,6 +196,7 @@ function bindEvents() {
   els.layerSatelliteBtn.addEventListener('click', () => setMapLayer('satellite'));
   els.mapProviderSelect.addEventListener('change', () => {
     userFocusedMap = true;
+    startupInitialFocusPending = false;
     applyProvider(els.mapProviderSelect.value, mapLayerType);
   });
   els.mapLockZoomCheck?.addEventListener('change', () => {
@@ -203,7 +206,7 @@ function bindEvents() {
     if (!map || !hasValidGps(headerTargetGps)) return;
     userFocusedMap = true;
     const latlng = toProviderLatLng(mapProvider, headerTargetGps.latitude, headerTargetGps.longitude);
-    const zoom = map.getZoom();
+    const zoom = mapLockZoom ? map.getZoom() : resolveDefaultZoom(mapProvider, headerTargetGps.latitude);
     if (prefersReducedMotion()) map.setView(latlng, zoom, { animate: false });
     else map.flyTo(latlng, zoom, { duration: 0.65 });
   });
@@ -211,7 +214,7 @@ function bindEvents() {
     if (!map || !hasValidGps(searchResultGps)) return;
     userFocusedMap = true;
     const latlng = toProviderLatLng(mapProvider, searchResultGps.latitude, searchResultGps.longitude);
-    const zoom = map.getZoom();
+    const zoom = mapLockZoom ? map.getZoom() : resolveDefaultZoom(mapProvider, searchResultGps.latitude);
     if (prefersReducedMotion()) map.setView(latlng, zoom, { animate: false });
     else map.flyTo(latlng, zoom, { duration: 0.65 });
   });
@@ -737,7 +740,7 @@ async function init() {
       const lastResult = await api.loadLastFolder();
       if (lastResult?.ok && Array.isArray(lastResult.images) && lastResult.images.length > 0) {
         setBusy('open', false);
-        loadLocalFolder(lastResult);
+        loadLocalFolder(lastResult, { isStartupAutoLoad: true });
       }
     } catch {
       // 忽略自动载入失败，保持空状态。

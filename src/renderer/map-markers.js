@@ -402,6 +402,7 @@ function syncSelectionMarkers() {
 function focusMapOnSelection(selectedGps, primaryPhotoGps) {
   if (!map || selectedGps.length <= 1) return;
   userFocusedMap = true;
+  startupInitialFocusPending = false;
   autoSwitchProviderForGps(primaryPhotoGps || selectedGps[0].gps);
 
   const lats = selectedGps.map((item) => item.gps.latitude);
@@ -523,12 +524,14 @@ function focusMapOnGps(gps, variant = 'normal', { showMarker = true } = {}) {
   autoSwitchProviderForGps(gps);
   if (showMarker) showActiveMarker(gps, variant);
   const latlng = toProviderLatLng(mapProvider, gps.latitude, gps.longitude);
+  const useStartupScale = startupInitialFocusPending;
+  startupInitialFocusPending = false;
   const targetZoom = mapLockZoom
     ? Math.min(mapProvider.maxZoom, Math.max(mapProvider.minZoom, map.getZoom()))
-    : Math.min(mapProvider.maxZoom, MAP_PHOTO_ZOOM);
+    : resolveDefaultZoom(mapProvider, gps.latitude);
   const sameSpot = map.getCenter().distanceTo(latlng) < 2 && Math.abs(map.getZoom() - targetZoom) < 0.01;
   if (sameSpot) return;
-  if (prefersReducedMotion() || (typeof isPreviewExpanded === 'function' && isPreviewExpanded())) {
+  if (useStartupScale || prefersReducedMotion() || (typeof isPreviewExpanded === 'function' && isPreviewExpanded())) {
     map.setView(latlng, targetZoom, { animate: false });
   } else {
     map.flyTo(latlng, targetZoom, { duration: 0.85, easeLinearity: 0.25 });
@@ -588,6 +591,7 @@ function resetMapView() {
     return;
   }
   userFocusedMap = true;
+  startupInitialFocusPending = false;
   const photo = state.photos[state.selectedIndex];
   const gps = getPhotoGps(photo);
   const reduced = prefersReducedMotion();
@@ -603,7 +607,7 @@ function resetMapView() {
 
   if (gps) {
     const latlng = toProviderLatLng(mapProvider, gps.latitude, gps.longitude);
-    const zoom = Math.min(mapProvider.maxZoom, MAP_PHOTO_ZOOM);
+    const zoom = resolveDefaultZoom(mapProvider, gps.latitude);
     if (reduced) map.setView(latlng, zoom, { animate: false });
     else map.flyTo(latlng, zoom, { duration: 0.6, easeLinearity: 0.25 });
     return;
@@ -630,6 +634,7 @@ function bindMapEvents() {
   map.on('moveend', () => scheduleSaveMapState());
   map.on('dragstart', () => {
     userFocusedMap = true;
+    startupInitialFocusPending = false;
   });
 
   // 右键菜单：在地图任意位置右键弹出「将选中照片添加到该坐标」。
@@ -677,6 +682,22 @@ function resolveStartupZoom(provider, latitude, savedZoom = null) {
     return clampZ(computed);
   }
   return clampZ(MAP_DEFAULT_ZOOM);
+}
+
+/**
+ * 「默认地图比例」：程序启动之外，点击照片、国内外底图切换、搜索定位、点击坐标条、复位按钮等
+ * 所有定位 / 移动地图的操作都遵循该比例（多选适配视野、手动缩放、轨迹预览除外）。
+ * 'restore' 模式沿用上次关闭时的缩放级别（无记录时为 MAP_PHOTO_ZOOM）。
+ */
+function resolveDefaultZoom(provider, latitude) {
+  const minZ = Number.isFinite(provider?.minZoom) ? provider.minZoom : 3;
+  const maxZ = Number.isFinite(provider?.maxZoom) ? provider.maxZoom : 18;
+  const mode = String(mapServices?.startupScale || 'restore');
+  if (mode === 'restore') {
+    const z = Number.isFinite(Number(startupSavedZoom)) && startupSavedZoom !== null ? Number(startupSavedZoom) : MAP_PHOTO_ZOOM;
+    return Math.min(maxZ, Math.max(minZ, z));
+  }
+  return resolveStartupZoom(provider, latitude, startupSavedZoom);
 }
 
 /** 初次运行：尝试通过 IP 粗略定位显示当前位置；失败则显示计算机时区的大城市。不添加 Marker。 */
@@ -735,6 +756,8 @@ async function initMap() {
     saved?.zoom !== null && saved?.zoom !== undefined && saved?.zoom !== '' && Number.isFinite(Number(saved?.zoom))
       ? Number(saved.zoom)
       : null;
+  startupSavedZoom = savedZoom;
+  startupInitialFocusPending = false;
   if (saved && Number.isFinite(savedLat) && Number.isFinite(savedLng)) {
     mapProvider = getProvider(saved.providerId);
     const savedLayer = saved.layer ?? saved.layerType;

@@ -190,6 +190,61 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   const wideZ = sandbox.resolveStartupZoom(prov18, 35.68, 15);
   assert.ok(wideZ >= 3 && wideZ <= 6, `expected 500km zoom in 3..6, got ${wideZ}`);
 
+  // 回归测试：启动自动载入上次文件夹后，首张照片首次聚焦地图必须遵循「初始地图比例」，
+  // 不得被 MAP_PHOTO_ZOOM=14（约 1 km）强行覆盖；后续手动切图仍按常规比例聚焦。
+  vm.runInContext(
+    `
+    let startupFocusZooms = [];
+    mapProvider = { id: 'esri', crs: 'wgs84', minZoom: 3, maxZoom: 18 };
+    mapServices = { startupScale: '100', autoSwitchRegion: false, autoGcjCorrection: true };
+    L.latLng = (lat, lng) => ({ lat, lng, distanceTo: () => 9999 });
+    window.matchMedia = () => ({ matches: true });
+    mapLockZoom = false;
+    startupSavedZoom = 14;
+    startupInitialFocusPending = true;
+    map = {
+      getZoom: () => 11,
+      getCenter: () => L.latLng(31.23, 121.47),
+      setView: (_c, z) => { startupFocusZooms.push({ mode: 'setView', z }); },
+      flyTo: (_c, z) => { startupFocusZooms.push({ mode: 'flyTo', z }); },
+    };
+    focusMapOnGps({ latitude: 31.23, longitude: 121.47 }, 'normal', { showMarker: false });
+    // 第二次聚焦（模拟用户切到下一张照片）应恢复为 MAP_PHOTO_ZOOM=14
+    focusMapOnGps({ latitude: 31.24, longitude: 121.48 }, 'normal', { showMarker: false });
+    `,
+    sandbox
+  );
+  const startupZoomLog = vm.runInContext('startupFocusZooms', sandbox);
+  assert.equal(startupZoomLog.length, 2);
+  assert.equal(startupZoomLog[0].z, 17, 'startup auto-load focus must apply 100m scale (Z17) instead of Z14');
+  assert.equal(startupZoomLog[0].mode, 'setView', 'startup auto-load focus should snap cleanly without flyTo bounce');
+  assert.equal(startupZoomLog[1].z, 17, 'subsequent photo focus must also follow the default map scale (Z17)');
+  assert.equal(vm.runInContext('startupInitialFocusPending', sandbox), false);
+
+  // 同样验证 startupScale='restore' 与 'default' 在启动自动聚焦时生效
+  vm.runInContext(
+    `
+    startupFocusZooms = [];
+    mapServices = { startupScale: 'restore', autoSwitchRegion: false, autoGcjCorrection: true };
+    startupSavedZoom = 16;
+    startupInitialFocusPending = true;
+    focusMapOnGps({ latitude: 31.23, longitude: 121.47 }, 'normal', { showMarker: false });
+
+    mapServices = { startupScale: 'default', autoSwitchRegion: false, autoGcjCorrection: true };
+    startupSavedZoom = 16;
+    startupInitialFocusPending = true;
+    focusMapOnGps({ latitude: 31.23, longitude: 121.47 }, 'normal', { showMarker: false });
+    mapServices = { startupScale: 'restore', autoSwitchRegion: false, autoGcjCorrection: true };
+    startupSavedZoom = null;
+    focusMapOnGps({ latitude: 31.25, longitude: 121.49 }, 'normal', { showMarker: false });
+    `,
+    sandbox
+  );
+  const restoreDefaultLog = vm.runInContext('startupFocusZooms', sandbox);
+  assert.equal(restoreDefaultLog[0].z, 16, 'restore mode must preserve savedZoom=16 on startup photo focus');
+  assert.equal(restoreDefaultLog[1].z, 11, 'default mode must apply MAP_DEFAULT_ZOOM=11 on startup photo focus');
+  assert.equal(restoreDefaultLog[2].z, 14, 'restore mode without saved zoom falls back to Z14');
+
   // 回归测试：锁定高缩放比例（如 Z17）时多选很近的照片，不得被 MAP_PHOTO_ZOOM=14 误判为超出范围而强制解锁缩小
   vm.runInContext(
     `

@@ -168,6 +168,9 @@ function applyProgressiveItemBatch(payload) {
   }
   if (selectedTouched) {
     updateSelection({ animatePreview: false, scrollThumb: false, focusMap: true });
+    if (state.photos[state.selectedIndex]?.loadStatus === 'ready') {
+      startupInitialFocusPending = false;
+    }
   } else {
     scheduleSyncHistoryThrottled();
   }
@@ -236,6 +239,7 @@ async function handleProgressiveLoadComplete(payload) {
     syncHistoryThrottleTimer = 0;
   }
   folderProgressiveLoading = false;
+  startupInitialFocusPending = false;
   updateStripLoadStatusUI('');
   if (payload.error) {
     showToast(`载入文件夹出错：${payload.error}`, 'error', 4200);
@@ -291,7 +295,7 @@ async function handleProgressiveLoadComplete(payload) {
   syncHistoryState();
 }
 
-function loadLocalFolder(result) {
+function loadLocalFolder(result, { isStartupAutoLoad = false } = {}) {
   if (typeof setPreviewExpanded === 'function') setPreviewExpanded(false);
   if (typeof clearPreviewPreloadCache === 'function') clearPreviewPreloadCache();
   draftCheckToken += 1;
@@ -337,7 +341,11 @@ function loadLocalFolder(result) {
       sortPhotosInPlace({ scrollSelected: false });
     }
     els.filmstripTrack.scrollLeft = 0;
+    startupInitialFocusPending = Boolean(isStartupAutoLoad);
     updateSelection({ animatePreview: false, scrollThumb: false, focusMap: true });
+    if (!isProgressive) {
+      startupInitialFocusPending = false;
+    }
   } finally {
     suppressDraftSave = false;
   }
@@ -369,6 +377,7 @@ function setEmptyState() {
     gpsDraftSaveTimer = 0;
   }
   folderProgressiveLoading = false;
+  startupInitialFocusPending = false;
   folderLoadSessionId = 0;
   draftCheckPending = false;
   draftPreservedForFolder = '';
