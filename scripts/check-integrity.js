@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -103,6 +104,14 @@ function checkPackageBuildFiles() {
     }
   }
 
+  // 检查数据来源与许可说明文件存在且被 build.files 收录
+  const sourcesRel = 'data/SOURCES.md';
+  if (!fs.existsSync(path.join(ROOT, sourcesRel))) {
+    missing.push(`missing required attribution file: ${sourcesRel}`);
+  } else if (!isIncludedInBuildFiles(sourcesRel, buildFiles)) {
+    missing.push(`build.files missing required attribution file: ${sourcesRel}`);
+  }
+
   if (missing.length > 0) {
     throw new Error(`Build manifest check failed:\n- ${missing.join('\n- ')}`);
   }
@@ -136,11 +145,86 @@ function checkGazetteer() {
   console.log(`[check] data/gazetteer.json OK (${raw.entries.length} entries)`);
 }
 
+function checkReverseData(rootDir = ROOT) {
+  const reverseDir = path.join(rootDir, 'data', 'reverse');
+  const manifestPath = path.join(reverseDir, 'manifest.json');
+  if (!fs.existsSync(manifestPath)) {
+    throw new Error('data/reverse/manifest.json missing');
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  if (!manifest || typeof manifest !== 'object') {
+    throw new Error('data/reverse/manifest.json invalid');
+  }
+
+  const shardEntries = [];
+  if (manifest.global && typeof manifest.global === 'object') {
+    for (const [level, meta] of Object.entries(manifest.global)) {
+      if (meta && typeof meta === 'object' && meta.file) {
+        shardEntries.push({ label: `global.${level}`, meta });
+      }
+    }
+  }
+  if (!manifest.countries || typeof manifest.countries !== 'object' || Object.keys(manifest.countries).length === 0) {
+    throw new Error('data/reverse/manifest.json missing countries');
+  }
+  for (const [cc, entry] of Object.entries(manifest.countries)) {
+    if (!entry?.shards || typeof entry.shards !== 'object') {
+      throw new Error(`data/reverse/manifest.json country ${cc} missing shards`);
+    }
+    for (const [level, meta] of Object.entries(entry.shards)) {
+      if (meta && typeof meta === 'object' && meta.file) {
+        shardEntries.push({ label: `${cc}.${level}`, meta });
+      }
+    }
+  }
+  if (shardEntries.length === 0) {
+    throw new Error('data/reverse/manifest.json has no shards');
+  }
+
+  const errors = [];
+  for (const { label, meta } of shardEntries) {
+    const absPath = path.join(reverseDir, meta.file);
+    if (!fs.existsSync(absPath)) {
+      errors.push(`${label}: missing shard ${meta.file}`);
+      continue;
+    }
+    const buf = fs.readFileSync(absPath);
+    if (Number.isFinite(meta.bytes) && buf.length !== meta.bytes) {
+      errors.push(`${label}: size mismatch for ${meta.file} (expected ${meta.bytes}, got ${buf.length})`);
+    }
+    if (typeof meta.sha256 === 'string' && meta.sha256) {
+      const actualHash = crypto.createHash('sha256').update(buf).digest('hex');
+      if (actualHash !== meta.sha256) {
+        errors.push(`${label}: sha256 mismatch for ${meta.file}`);
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`data/reverse integrity check failed:\n- ${errors.join('\n- ')}`);
+  }
+  console.log(
+    `[check] data/reverse OK (${Object.keys(manifest.countries).length} countries, ${shardEntries.length} shards verified)`
+  );
+  return { countries: Object.keys(manifest.countries).length, shards: shardEntries.length };
+}
+
 function main() {
   checkSyntax();
   checkPackageBuildFiles();
   checkGazetteer();
+  checkReverseData();
   console.log('[check] ALL CHECKS PASSED');
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  checkSyntax,
+  checkPackageBuildFiles,
+  checkGazetteer,
+  checkReverseData,
+  isIncludedInBuildFiles,
+};

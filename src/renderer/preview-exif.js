@@ -227,6 +227,10 @@ function hideSearchDropdown() {
 
 function showSearchHistoryDropdown() {
   if (!els.mapSearchDropdown) return;
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    hideSearchDropdown();
+    return;
+  }
   if (searchHistory.length === 0) {
     hideSearchDropdown();
     return;
@@ -390,6 +394,7 @@ function showSearchResultsDropdown(results, { message = '', localResults = [], r
 
 async function performMapSearch(explicitQuery) {
   if (mapSearchBusy) return;
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) return;
   const query = String(explicitQuery ?? els.mapSearchInput?.value ?? '').trim();
   if (!query) {
     showSearchHistoryDropdown();

@@ -6,7 +6,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { resolveEffectiveLang, createReverseGeoService } = require('../src/main/reverse-geo-service');
+const {
+  resolveEffectiveLang,
+  isRoughlyInJapan,
+  hasLatinOnlySegment,
+  createReverseGeoService,
+} = require('../src/main/reverse-geo-service');
 
 const DATA_DIR = path.resolve(__dirname, '..', 'data', 'reverse');
 
@@ -210,4 +215,118 @@ test('reverse-geo-service prefers Japanese over English for Japan coordinates in
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('reverse-geo-service sends FutoGeo User-Agent header on remote OSM and Tianditu requests', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-rev-ua-'));
+  try {
+    const settings = {
+      mapServices: {
+        tianditu: { enabled: true, token: 'tk-ua' },
+        reverseGeocode: { enabled: true, useLocalDb: false, language: 'zh', useTiandituForNonZh: false },
+      },
+    };
+    const seenHeaders = [];
+    const svc = createReverseGeoService({
+      dataDir: DATA_DIR,
+      getSettings: () => settings,
+      getUserDataDir: () => tmpDir,
+      getSystemLocale: () => 'zh-CN',
+      fetchJsonWithTimeout: async (url, _timeout, opts) => {
+        seenHeaders.push({ url, ua: opts?.headers?.['User-Agent'] || '' });
+        if (url.includes('api.tianditu.gov.cn')) {
+          return { result: { addressComponent: { nation: '中国', province: '上海市' } } };
+        }
+        return { address: { country: 'France', state: 'Île-de-France', city: 'Paris' } };
+      },
+      remoteMinIntervalMs: 10,
+    });
+
+    await svc.reverseGeocode(31.2304, 121.4737);
+    await svc.reverseGeocode(48.8566, 2.3522);
+    assert.equal(seenHeaders.length, 2);
+    for (const item of seenHeaders) {
+      assert.match(item.ua, /^FutoGeo\/\d+\.\d+\.\d+/);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('reverse-geo-service caches failed country shard load and falls back to remote without repeated disk reads', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-rev-fail-cache-'));
+  const fsPromises = require('node:fs/promises');
+  const origReadFile = fsPromises.readFile;
+  try {
+    // 构造临时离线库：复制真实 GLOBAL-0.json，把 CN 分片指向一个损坏的 JSON 文件
+    const fakeDataDir = path.join(tmpDir, 'reverse-data');
+    const fakeShardsDir = path.join(fakeDataDir, 'shards');
+    fs.mkdirSync(fakeShardsDir, { recursive: true });
+
+    const realManifest = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'manifest.json'), 'utf8'));
+    const gcFile = realManifest.global.countries.file;
+    fs.copyFileSync(path.join(DATA_DIR, gcFile), path.join(fakeDataDir, gcFile));
+    fs.writeFileSync(path.join(fakeShardsDir, 'CN-1.json'), '{broken-json', 'utf8');
+
+    const minimalManifest = {
+      global: { countries: realManifest.global.countries },
+      countries: {
+        CN: {
+          name: realManifest.countries.CN.name,
+          bbox: realManifest.countries.CN.bbox,
+          shards: { admin1: { file: 'shards/CN-1.json' } },
+        },
+      },
+    };
+    fs.writeFileSync(path.join(fakeDataDir, 'manifest.json'), JSON.stringify(minimalManifest), 'utf8');
+
+    let brokenShardReadCount = 0;
+    fsPromises.readFile = async function (targetPath, ...rest) {
+      if (String(targetPath).endsWith('CN-1.json')) {
+        brokenShardReadCount += 1;
+      }
+      return origReadFile.call(this, targetPath, ...rest);
+    };
+
+    const settings = {
+      mapServices: {
+        tianditu: { enabled: false, token: '' },
+        reverseGeocode: { enabled: true, useLocalDb: true, language: 'zh', useTiandituForNonZh: false },
+      },
+    };
+    const svc = createReverseGeoService({
+      dataDir: fakeDataDir,
+      getSettings: () => settings,
+      getUserDataDir: () => path.join(tmpDir, 'user-data'),
+      getSystemLocale: () => 'zh-CN',
+      fetchJsonWithTimeout: async () => ({ address: { country: '中国', state: '北京市' } }),
+      remoteMinIntervalMs: 5,
+    });
+
+    // 预热应加载 manifest + GLOBAL countries
+    const warmed = await svc.warmUp();
+    assert.equal(warmed, true);
+
+    // 第一次查中国坐标：CN-1.json 损坏失败并记入 failedCountries，仍然正常降级（走 GLOBAL/远程）
+    await svc.reverseGeocode(39.9042, 116.4074, { allowRemote: false });
+    assert.equal(brokenShardReadCount, 1);
+
+    // 第二次查另一中国坐标：不再重复读盘尝试加载损坏的 CN-1.json
+    await svc.reverseGeocode(31.2304, 121.4737, { allowRemote: false });
+    assert.equal(brokenShardReadCount, 1);
+  } finally {
+    fsPromises.readFile = origReadFile;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('isRoughlyInJapan excludes Korea/China and hasLatinOnlySegment ignores non-ASCII European proper nouns', () => {
+  assert.equal(isRoughlyInJapan(35.6812, 139.7671), true); // Tokyo
+  assert.equal(isRoughlyInJapan(37.5665, 126.978), false); // Seoul
+  assert.equal(isRoughlyInJapan(39.9042, 116.4074), false); // Beijing
+
+  assert.equal(hasLatinOnlySegment('日本 · 东京都 · Shibuya'), true);
+  assert.equal(hasLatinOnlySegment('德国 · Büsingen am Hochrhein'), false);
+  assert.equal(hasLatinOnlySegment('法国 · Île-de-France · 巴黎'), false);
+  assert.equal(hasLatinOnlySegment('日本 · 东京都 · 千代田区'), false);
 });

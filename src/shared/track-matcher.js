@@ -575,8 +575,15 @@
 
     let candidate = effectiveTrackPoints;
     if (photoTimes.length > 0 && effectiveTrackPoints.length > 2) {
-      const minT = Math.min(...photoTimes) - padMs;
-      const maxT = Math.max(...photoTimes) + padMs;
+      let minPhotoTime = photoTimes[0];
+      let maxPhotoTime = photoTimes[0];
+      for (let i = 1; i < photoTimes.length; i += 1) {
+        const t = photoTimes[i];
+        if (t < minPhotoTime) minPhotoTime = t;
+        if (t > maxPhotoTime) maxPhotoTime = t;
+      }
+      const minT = minPhotoTime - padMs;
+      const maxT = maxPhotoTime + padMs;
       let startIdx = 0;
       while (startIdx < effectiveTrackPoints.length - 1 && effectiveTrackPoints[startIdx + 1].utcMs < minT) {
         startIdx += 1;

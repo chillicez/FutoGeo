@@ -3,6 +3,13 @@
 const { net } = require('electron');
 const { GEO_LOOKUP_TIMEOUT } = require('./constants');
 const { toFiniteNumberOrNull } = require('./metadata');
+const { version: APP_VERSION } = require('../../package.json');
+
+const APP_USER_AGENT = `FutoGeo/${APP_VERSION || '1.0.0'} (+https://github.com/chillicez/FutoGeo)`;
+
+function getAppUserAgent() {
+  return APP_USER_AGENT;
+}
 
 const GEO_ENDPOINTS = [
   'https://ipwho.is/?fields=success,latitude,longitude,city,region,country',
@@ -10,13 +17,17 @@ const GEO_ENDPOINTS = [
 ];
 
 function createNetServices({ getSettings, getMainWindow }) {
-  async function fetchJsonWithTimeout(url, timeoutMs = GEO_LOOKUP_TIMEOUT) {
+  async function fetchJsonWithTimeout(url, timeoutMs = GEO_LOOKUP_TIMEOUT, { headers = {} } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await net.fetch(url, {
         signal: controller.signal,
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': APP_USER_AGENT,
+          ...headers,
+        },
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.json();
@@ -192,7 +203,7 @@ function createNetServices({ getSettings, getMainWindow }) {
     const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=zh-CN,en&q=${encodeURIComponent(trimmed)}`;
     const response = await fetchResponseWithTimeout(url, 8000, {
       headers: {
-        'User-Agent': 'FutoGeo/1.2.0 (Electron desktop geotagging tool)',
+        'User-Agent': APP_USER_AGENT,
         Accept: 'application/json',
       },
       throwOnHttpError: false,

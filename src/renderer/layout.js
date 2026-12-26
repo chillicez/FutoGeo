@@ -228,6 +228,9 @@ function updateStripButtons() {
 let filmstripExpanded = false;
 
 function setFilmstripExpanded(expanded) {
+  if (expanded && typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    return;
+  }
   const next = Boolean(expanded) && state.photos.length > 0;
   if (filmstripExpanded === next) return;
   if (next && els.filmstrip) {

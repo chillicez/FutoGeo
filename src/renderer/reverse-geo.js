@@ -11,6 +11,9 @@ const rendererReverseGeoCache = new Map(); // cacheKey -> display string
 let activePhotoReverseDebounceTimer = 0;
 let activePhotoReverseToken = 0;
 let trackReverseSessionToken = 0;
+const trackRemoteQueue = new Map(); // coordId -> { coordId, lat, lon }
+let trackRemoteDrainRunning = false;
+let trackRemoteSubscriber = null; // { wantedIds: Set, doneIds: Set, total: number, onCoordResolved, onProgress }
 
 function getEffectiveReverseLanguage(cfg = mapServices?.reverseGeocode) {
   const configured = cfg?.language || 'system';
@@ -58,6 +61,8 @@ function clearRendererReverseGeoCache() {
   rendererReverseGeoCache.clear();
   activePhotoReverseToken += 1;
   trackReverseSessionToken += 1;
+  trackRemoteQueue.clear();
+  trackRemoteSubscriber = null;
   if (activePhotoReverseDebounceTimer) {
     window.clearTimeout(activePhotoReverseDebounceTimer);
     activePhotoReverseDebounceTimer = 0;
@@ -119,16 +124,84 @@ function requestReverseGeocodeOnce(lat, lon, onResolved) {
 
 function cancelTrackDialogReverseLookup() {
   trackReverseSessionToken += 1;
+  trackRemoteSubscriber = null;
+  trackRemoteQueue.clear();
+}
+
+function notifyTrackRemoteProgress(sub) {
+  if (sub && typeof sub.onProgress === 'function') {
+    sub.onProgress({ done: sub.doneIds.size, total: sub.total });
+  }
+}
+
+async function drainTrackRemoteQueue() {
+  if (trackRemoteDrainRunning) return;
+  trackRemoteDrainRunning = true;
+  try {
+    while (trackRemoteQueue.size > 0) {
+      if (!isReverseGeocodeEnabled() || !trackRemoteSubscriber) {
+        trackRemoteQueue.clear();
+        break;
+      }
+      // 优先取当前订阅者仍在等待的坐标；已不再需要的直接跳过
+      let nextItem = null;
+      for (const [cid, entry] of trackRemoteQueue.entries()) {
+        if (trackRemoteSubscriber.wantedIds.has(cid)) {
+          nextItem = entry;
+          trackRemoteQueue.delete(cid);
+          break;
+        }
+        trackRemoteQueue.delete(cid);
+      }
+      if (!nextItem) break;
+
+      const cached = getCachedReversePlace(nextItem.lat, nextItem.lon);
+      if (cached) {
+        const sub = trackRemoteSubscriber;
+        if (sub && sub.wantedIds.has(nextItem.coordId)) {
+          sub.doneIds.add(nextItem.coordId);
+          if (typeof sub.onCoordResolved === 'function') sub.onCoordResolved(nextItem.coordId, cached);
+          notifyTrackRemoteProgress(sub);
+        }
+        continue;
+      }
+
+      try {
+        const single = await api.reverseGeocode(nextItem.lat, nextItem.lon, { allowRemote: true });
+        if (!isReverseGeocodeEnabled()) break;
+        if (single?.ok && single.display) {
+          putRendererReverseCache(nextItem.lat, nextItem.lon, single.display);
+        }
+        const sub = trackRemoteSubscriber;
+        if (sub && sub.wantedIds.has(nextItem.coordId)) {
+          sub.doneIds.add(nextItem.coordId);
+          if (single?.ok && single.display && typeof sub.onCoordResolved === 'function') {
+            sub.onCoordResolved(nextItem.coordId, single.display);
+          }
+          notifyTrackRemoteProgress(sub);
+        }
+      } catch {
+        const sub = trackRemoteSubscriber;
+        if (sub && sub.wantedIds.has(nextItem.coordId)) {
+          sub.doneIds.add(nextItem.coordId);
+          notifyTrackRemoteProgress(sub);
+        }
+      }
+    }
+  } finally {
+    trackRemoteDrainRunning = false;
+  }
 }
 
 /**
  * GPX / KML 对话框批量反查：
  * 1. 先批量命中前端缓存、主进程本地离线库与持久化远程缓存（毫秒级完成）；
- * 2. 若仍有未命中项（如纯远程模式），在后台按顺序逐条触发主进程 2 秒/次限速反查并实时回填，不阻塞界面。
+ * 2. 若仍有未命中项（如纯远程模式），将坐标并入去重后的后台限速队列，重算时自动复用队列并汇报进度。
  */
-async function startTrackDialogReverseLookup(coordsList, onCoordResolved) {
+async function startTrackDialogReverseLookup(coordsList, onCoordResolved, onProgress) {
   const token = ++trackReverseSessionToken;
   if (!isReverseGeocodeEnabled() || !api?.reverseGeocodeBatch || !Array.isArray(coordsList) || coordsList.length === 0) {
+    if (typeof onProgress === 'function') onProgress({ done: 0, total: 0 });
     return;
   }
 
@@ -150,12 +223,16 @@ async function startTrackDialogReverseLookup(coordsList, onCoordResolved) {
     }
   }
 
-  if (toQuery.length === 0) return;
+  if (toQuery.length === 0) {
+    if (typeof onProgress === 'function') onProgress({ done: 0, total: 0 });
+    return;
+  }
 
   let batchRes = null;
   try {
     batchRes = await api.reverseGeocodeBatch(toQuery, { allowRemote: false });
   } catch {
+    if (typeof onProgress === 'function') onProgress({ done: 0, total: 0 });
     return;
   }
   if (token !== trackReverseSessionToken || !isReverseGeocodeEnabled() || !batchRes?.ok) return;
@@ -169,19 +246,27 @@ async function startTrackDialogReverseLookup(coordsList, onCoordResolved) {
     }
   }
 
-  // 纯远程模式或离线未命中项：后台顺序逐条请求（主进程内置 2 秒/次限速 + 磁盘持久化缓存），不阻塞操作。
   const pending = Array.isArray(batchRes.pending) ? batchRes.pending : [];
+  if (pending.length === 0) {
+    trackRemoteSubscriber = null;
+    if (typeof onProgress === 'function') onProgress({ done: 0, total: 0 });
+    return;
+  }
+
+  const wantedIds = new Set();
   for (const item of pending) {
-    if (token !== trackReverseSessionToken || !isReverseGeocodeEnabled()) return;
-    try {
-      const single = await api.reverseGeocode(item.lat, item.lon, { allowRemote: true });
-      if (token !== trackReverseSessionToken || !isReverseGeocodeEnabled()) return;
-      if (single?.ok && single.display) {
-        putRendererReverseCache(item.lat, item.lon, single.display);
-        if (typeof onCoordResolved === 'function') onCoordResolved(item.coordId, single.display);
-      }
-    } catch {
-      // 单个点失败继续处理后续点。
+    wantedIds.add(item.coordId);
+    if (!trackRemoteQueue.has(item.coordId)) {
+      trackRemoteQueue.set(item.coordId, { coordId: item.coordId, lat: item.lat, lon: item.lon });
     }
   }
+  trackRemoteSubscriber = {
+    wantedIds,
+    doneIds: new Set(),
+    total: wantedIds.size,
+    onCoordResolved,
+    onProgress,
+  };
+  notifyTrackRemoteProgress(trackRemoteSubscriber);
+  void drainTrackRemoteQueue();
 }

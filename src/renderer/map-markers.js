@@ -470,6 +470,8 @@ function getMapStateSnapshot() {
 
 function scheduleSaveMapState(delay = MAP_STATE_SAVE_DELAY) {
   if (!map) return;
+  // 轨迹地图预览期间不向磁盘写入临时预览视野与自动切换的底图，防止污染 map-state.json
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) return;
   if (mapStateSaveTimer) window.clearTimeout(mapStateSaveTimer);
   mapStateSaveTimer = window.setTimeout(() => {
     mapStateSaveTimer = 0;
@@ -485,6 +487,7 @@ function flushMapState() {
     window.clearTimeout(mapStateSaveTimer);
     mapStateSaveTimer = 0;
   }
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) return;
   const snapshot = getMapStateSnapshot();
   if (snapshot && api?.saveMapState) {
     api.saveMapState(snapshot).catch(() => {});

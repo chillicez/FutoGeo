@@ -87,7 +87,17 @@ CC BY-SA 4.0 许可证全文：https://creativecommons.org/licenses/by-sa/4.0/
 
 约定：
 
-1. 库内坐标统一 WGS-84；GCJ-02 仅在构建期（DataV 参考）或查询 `crs:'gcj02'` 时显式转换；严禁收录/标记 BD-09（`bd09`/`baidu`），校验器强制拒绝。
-2. 港澳台归并为中国（`CN`）省级要素；全球国家层不输出 `HK`/`MO`/`TW` 独立国家。
-3. 产物不用于边界渲染；`manifest.json` 记录 `generatedAt`、各来源 `license`/`attribution` 与每个源文件的 SHA-256。
-4. 正式分发前建议复核 DataV 参考数据的许可，或将港澳/不设区地级市兜底多边形替换为明确开放许可的数据源。
+1. **源码许可与数据许可独立**：本项目源码遵循根目录 `LICENSE`（`MITNC-1.0`），`data/` 下的第三方地理数据与衍生索引各自独立遵循上表对应的开源/开放数据许可（如 CC BY 4.0、CC BY-SA 4.0、ODbL 1.0、Public Domain），对外分发产物须一并保留本文件（`data/SOURCES.md`）与 `data/reverse/manifest.json` 中的署名声明。
+2. 库内坐标统一 WGS-84；GCJ-02 仅在构建期（DataV 参考）或查询 `crs:'gcj02'` 时显式转换；严禁收录/标记 BD-09（`bd09`/`baidu`），校验器强制拒绝。
+3. 港澳台归并为中国（`CN`）省级要素；全球国家层不输出 `HK`/`MO`/`TW` 独立国家。
+4. 产物不用于边界渲染；`manifest.json` 记录 `generatedAt`、各来源 `license`/`attribution` 与每个源文件的 SHA-256。
+5. 正式分发前建议复核 DataV 参考数据的许可，或将港澳/不设区地级市兜底多边形替换为明确开放许可的数据源。
+
+### 离线反查库署名文本（来自 `data/reverse/manifest.json`）
+
+- **geoBoundaries (gbOpen)**：Boundaries from geoBoundaries (gbOpen), https://www.geoboundaries.org/
+- **Eurostat GISCO NUTS / LAU 2021**：© European Union, 1995–2026. GISCO NUTS 2021 / LAU 2021, Eurostat（CC BY 4.0）
+- **Natural Earth**：Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com（Public Domain）
+- **GeoNames**：Multilingual place names derived from GeoNames (https://www.geonames.org/), CC BY 4.0
+- **Wikipedia**：Japanese and Korean admin2 localized names from Wikipedia contributors, CC BY-SA 4.0
+- **阿里云 DataV.GeoAtlas（参考/兜底）**：行政区划名称、代码及港澳/不设区地级市兜底几何参考 DataV.GeoAtlas；其余几何来源为 geoBoundaries（未声明开放许可，正式分发前需复核或替换）

@@ -36,6 +36,8 @@ const runtime = {
   windowStateReady: false,
   gpsDirty: false,
   gpsSaving: false,
+  trackPreviewActive: false,
+  trackPendingUnsaved: false,
   saveCancelled: false,
   forceClose: false,
   closePromptOpen: false,
@@ -85,6 +87,12 @@ app.whenReady().then(async () => {
   });
   menuWindow.buildApplicationMenu();
   menuWindow.createWindow();
+
+  // 若用户已启用离线反查，启动空闲时异步预热 manifest + 全球国家分片，避免首次查询阻塞交互
+  const revWarmupTimer = setTimeout(() => {
+    reverseGeoService.warmUp().catch(() => {});
+  }, 1500);
+  if (typeof revWarmupTimer.unref === 'function') revWarmupTimer.unref();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

@@ -169,6 +169,7 @@ test('Contract #2 & #3: settings:save-all and settings:clear-cache IPC shapes & 
     cacheIndex.entries['b.jpg'] = { cacheKey: '2', bytes: 200 };
     previewCache.saveCacheIndexSync();
 
+    let reverseReleaseCalls = 0;
     const handlers = new Map();
     const fakeIpc = {
       handle: (ch, fn) => handlers.set(ch, fn),
@@ -184,6 +185,11 @@ test('Contract #2 & #3: settings:save-all and settings:clear-cache IPC shapes & 
       netServices: {},
       explorerService: { isNetworkTargetPath: () => false },
       gazetteerService: { warmUp: () => {} },
+      reverseGeoService: {
+        releaseOfflineIndex: () => {
+          reverseReleaseCalls += 1;
+        },
+      },
       menuWindow: { syncFolderMenu: () => {}, syncSaveGpsMenu: () => {} },
     });
 
@@ -196,9 +202,11 @@ test('Contract #2 & #3: settings:save-all and settings:clear-cache IPC shapes & 
       },
       mapServices: {
         customXyz: { enabled: true, name: 'Insecure', url: 'http://insecure.example/{z}/{x}/{y}.png', crs: 'wgs84' },
+        reverseGeocode: { enabled: false, useLocalDb: true },
       },
     });
     assert.equal(saveRes.ok, true);
+    assert.ok(reverseReleaseCalls >= 1, 'should release offline reverse-geo index when disabled');
     assert.ok(saveRes.settings && saveRes.settings.general && saveRes.settings.mapServices);
     assert.ok(saveRes.paths && typeof saveRes.paths.current === 'string');
     assert.equal(saveRes.settings.general.cacheLimitMb, 20480);
@@ -234,8 +242,11 @@ test('Secret storage encrypts tokens & proxy password (safeStorage async + AES f
       safeStorage: { isAsyncEncryptionAvailable: async () => false },
     });
     const encAes = await storeAes.encryptSecretAsync('my-tdt-secret-token-123');
-    assert.ok(encAes.startsWith('enc:aes:'), 'should use enc:aes: prefix when safeStorage unavailable');
+    assert.ok(encAes.startsWith('enc:aes:v2:'), 'should use enc:aes:v2: random-key prefix when safeStorage unavailable');
     assert.equal(encAes.includes('my-tdt-secret-token-123'), false, 'ciphertext must not contain plaintext');
+    const keyFile = path.join(tmpDir, '.futogeo-fallback.key');
+    assert.equal(fs.existsSync(keyFile), true, 'should persist random 32-byte fallback key file');
+    assert.match(fs.readFileSync(keyFile, 'utf8').trim(), /^[0-9a-f]{64}$/i);
     assert.deepEqual(await storeAes.decryptSecretAsync(encAes), { value: 'my-tdt-secret-token-123', wasPlaintext: false });
 
     // 2. 测试 Electron safeStorage 异步 API (DPAPI) 路径
@@ -308,6 +319,290 @@ test('track-worker parseTrackFileAsync parses GPX in worker_threads off the main
     assert.equal(parsed.points[0].lat, 35.6812);
   } finally {
     stopTrackWorker();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Contract #4: layout:get-state returns exifLabelRatio and matches expected layout schema', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-layout-contract-'));
+  try {
+    const mockElectron = {
+      app: { getPath: () => tmpDir, setPath: () => {}, isPackaged: false },
+      Menu: { getApplicationMenu: () => null },
+      dialog: { showMessageBox: async () => ({ response: 0 }), showOpenDialog: async () => ({ canceled: true }) },
+      shell: { openExternal: async () => {} },
+      session: { defaultSession: { setProxy: () => Promise.resolve() } },
+      nativeImage: { createFromPath: () => ({ isEmpty: () => true }), createFromBuffer: () => ({ isEmpty: () => true }) },
+    };
+
+    const { createSettingsStore } = requireWithMockElectron('../src/main/settings-store', mockElectron);
+    const { registerAllIpcHandlers } = requireWithMockElectron('../src/main/ipc-handlers', mockElectron);
+
+    const runtime = { mainWindow: null, layoutLocked: false, currentFolderPath: '' };
+    const settingsStore = createSettingsStore({ rootDir: tmpDir, runtime });
+    settingsStore.loadSettings();
+
+    const handlers = new Map();
+    registerAllIpcHandlers(
+      { handle: (ch, fn) => handlers.set(ch, fn), on: () => {} },
+      {
+        runtime,
+        settingsStore,
+        exiftool: {},
+        previewCache: {},
+        gpsWriter: { isPathInsideCurrentFolder: () => false },
+        folderLoader: {},
+        netServices: {},
+        explorerService: { isNetworkTargetPath: () => false },
+        gazetteerService: { warmUp: () => {} },
+        menuWindow: { syncFolderMenu: () => {}, syncSaveGpsMenu: () => {} },
+      }
+    );
+
+    const initial = handlers.get('layout:get-state')();
+    assert.deepEqual(Object.keys(initial).sort(), [
+      'exifLabelRatio',
+      'filmstripHeight',
+      'leftBottomTab',
+      'leftRatio',
+      'locked',
+      'previewRatio',
+    ]);
+    assert.equal(initial.exifLabelRatio, 0.33);
+
+    handlers.get('layout:save-state')(null, { exifLabelRatio: 0.5 });
+    assert.equal(handlers.get('layout:get-state')().exifLabelRatio, 0.5);
+
+    handlers.get('layout:save-state')(null, { exifLabelRatio: 0.99 });
+    assert.equal(handlers.get('layout:get-state')().exifLabelRatio, 0.65);
+
+    handlers.get('layout:save-state')(null, { exifLabelRatio: 0.05 });
+    assert.equal(handlers.get('layout:get-state')().exifLabelRatio, 0.18);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Contract #5: settings:save-map-services persists secrets asynchronously via DPAPI when available', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-map-svc-dpapi-'));
+  try {
+    const mockElectron = {
+      app: { getPath: () => tmpDir, setPath: () => {}, isPackaged: false },
+      Menu: { getApplicationMenu: () => null },
+      dialog: { showMessageBox: async () => ({ response: 0 }), showOpenDialog: async () => ({ canceled: true }) },
+      shell: { openExternal: async () => {} },
+      session: { defaultSession: { setProxy: () => Promise.resolve() } },
+      nativeImage: { createFromPath: () => ({ isEmpty: () => true }), createFromBuffer: () => ({ isEmpty: () => true }) },
+      safeStorage: {
+        isAsyncEncryptionAvailable: async () => true,
+        encryptStringAsync: async (s) => Buffer.from(`dpapi::${s}`, 'utf8'),
+        decryptStringAsync: async (b) => b.toString('utf8').replace(/^dpapi::/, ''),
+      },
+    };
+
+    const { createSettingsStore } = requireWithMockElectron('../src/main/settings-store', mockElectron);
+    const { registerAllIpcHandlers } = requireWithMockElectron('../src/main/ipc-handlers', mockElectron);
+
+    const runtime = { mainWindow: null, layoutLocked: false, currentFolderPath: '' };
+    const settingsStore = createSettingsStore({ rootDir: tmpDir, runtime });
+    await settingsStore.loadSettingsAsync();
+
+    const handlers = new Map();
+    registerAllIpcHandlers(
+      { handle: (ch, fn) => handlers.set(ch, fn), on: () => {} },
+      {
+        runtime,
+        settingsStore,
+        exiftool: {},
+        previewCache: {},
+        gpsWriter: { isPathInsideCurrentFolder: () => false },
+        folderLoader: {},
+        netServices: {},
+        explorerService: { isNetworkTargetPath: () => false },
+        gazetteerService: { warmUp: () => {} },
+        menuWindow: { syncFolderMenu: () => {}, syncSaveGpsMenu: () => {} },
+      }
+    );
+
+    const res = await handlers.get('settings:save-map-services')(null, {
+      tianditu: { enabled: true, token: 'fresh-tdt-token-999', verified: true },
+    });
+    assert.equal(res.ok, true);
+    const disk = JSON.parse(fs.readFileSync(path.join(tmpDir, 'settings.json'), 'utf8'));
+    assert.ok(
+      disk.mapServices.tianditu.token.startsWith('enc:dpapi:'),
+      `expected enc:dpapi: prefix, got ${disk.mapServices.tianditu.token}`
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Contract #6: checkReverseData detects missing and tampered shards', () => {
+  const { checkReverseData } = require('../scripts/check-integrity');
+  const ok = checkReverseData();
+  assert.ok(ok.countries >= 1 && ok.shards >= 1);
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-rev-check-'));
+  try {
+    const revDir = path.join(tmpRoot, 'data', 'reverse');
+    const shardsDir = path.join(revDir, 'shards');
+    fs.mkdirSync(shardsDir, { recursive: true });
+    const sampleBuf = Buffer.from('{"test":1}', 'utf8');
+    const sha = require('node:crypto').createHash('sha256').update(sampleBuf).digest('hex');
+    fs.writeFileSync(path.join(shardsDir, 'G-0.json'), sampleBuf);
+    fs.writeFileSync(path.join(shardsDir, 'XX-1.json'), sampleBuf);
+    fs.writeFileSync(
+      path.join(revDir, 'manifest.json'),
+      JSON.stringify({
+        global: { countries: { file: 'shards/G-0.json', bytes: sampleBuf.length, sha256: sha } },
+        countries: {
+          XX: { shards: { admin1: { file: 'shards/XX-1.json', bytes: sampleBuf.length, sha256: sha } } },
+        },
+      }),
+      'utf8'
+    );
+
+    assert.deepEqual(checkReverseData(tmpRoot), { countries: 1, shards: 2 });
+
+    // 篡改 1 字节应触发 sha256 mismatch
+    fs.writeFileSync(path.join(shardsDir, 'XX-1.json'), Buffer.from('{"test":2}', 'utf8'));
+    assert.throws(() => checkReverseData(tmpRoot), /sha256 mismatch/);
+
+    // 删除分片应触发 missing shard
+    fs.rmSync(path.join(shardsDir, 'XX-1.json'));
+    assert.throws(() => checkReverseData(tmpRoot), /missing shard/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Contract #7: track preview freezes native menus, blocks import during progressive load, and prompts on unapplied exit', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-track-freeze-'));
+  try {
+    const menuItems = new Map([
+      ['file-open-folder', { enabled: true }],
+      ['file-refresh-folder', { enabled: true }],
+      ['file-close-folder', { enabled: true }],
+      ['file-save-gps', { enabled: false }],
+      ['file-settings', { enabled: true }],
+      ['edit-undo', { enabled: false }],
+      ['edit-redo', { enabled: false }],
+      ['edit-copy-gps', { enabled: false }],
+      ['edit-paste-gps', { enabled: false }],
+      ['edit-cancel-copy-gps', { enabled: false }],
+      ['edit-input-gps', { enabled: false }],
+      ['edit-import-track', { enabled: false }],
+      ['edit-clear-gps', { enabled: false }],
+    ]);
+    let lastDialogOptions = null;
+    const mockElectron = {
+      app: { getPath: () => tmpDir, setPath: () => {}, isPackaged: false, name: 'FutoGeo', getVersion: () => '1.3.0' },
+      BrowserWindow: function () {},
+      Menu: {
+        getApplicationMenu: () => ({ getMenuItemById: (id) => menuItems.get(id) || null }),
+        buildFromTemplate: () => ({}),
+        setApplicationMenu: () => {},
+      },
+      dialog: {
+        showMessageBox: async (_win, opts) => {
+          lastDialogOptions = opts;
+          return { response: 1 };
+        },
+        showOpenDialog: async () => ({ canceled: true }),
+      },
+      screen: { getPrimaryDisplay: () => ({ workArea: { width: 1920, height: 1080 } }) },
+      shell: { openExternal: async () => {} },
+      session: { defaultSession: { setProxy: () => Promise.resolve() } },
+      nativeImage: { createFromPath: () => ({ isEmpty: () => true }), createFromBuffer: () => ({ isEmpty: () => true }) },
+    };
+
+    const { createSettingsStore } = requireWithMockElectron('../src/main/settings-store', mockElectron);
+    const { createMenuWindow } = requireWithMockElectron('../src/main/menu-window', mockElectron);
+    const { registerAllIpcHandlers } = requireWithMockElectron('../src/main/ipc-handlers', mockElectron);
+
+    const runtime = {
+      mainWindow: { isDestroyed: () => false },
+      currentFolderPath: path.join(tmpDir, 'album'),
+      folderBusy: false,
+      folderLoading: false,
+      gpsDirty: false,
+      gpsSaving: false,
+      trackPreviewActive: false,
+      trackPendingUnsaved: false,
+    };
+    const settingsStore = createSettingsStore({ rootDir: tmpDir, runtime });
+    settingsStore.loadSettings();
+    const menuWindow = createMenuWindow({ rootDir: tmpDir, runtime, settingsStore });
+
+    const handlers = new Map();
+    registerAllIpcHandlers(
+      { handle: (ch, fn) => handlers.set(ch, fn), on: () => {} },
+      {
+        runtime,
+        settingsStore,
+        exiftool: {},
+        previewCache: {},
+        gpsWriter: { isPathInsideCurrentFolder: () => false },
+        folderLoader: { closeCurrentFolder: async () => {} },
+        netServices: {},
+        explorerService: { isNetworkTargetPath: () => false },
+        gazetteerService: { warmUp: () => {} },
+        menuWindow,
+      }
+    );
+
+    // 1. 后台渐进加载或重新读取文件夹期间，主进程拒绝 track:open-and-parse
+    runtime.folderLoading = true;
+    const blockedTrack = await handlers.get('track:open-and-parse')();
+    assert.equal(blockedTrack.ok, false);
+    assert.match(blockedTrack.error, /读取|载入/);
+    runtime.folderLoading = false;
+
+    // 2. 进入轨迹地图预览态：文件/设置与全部编辑菜单项必须被置灰禁用，即使传入 canUndo: true
+    runtime.gpsDirty = true;
+    handlers.get('edit:set-state')(null, {
+      canUndo: true,
+      canCopyGps: true,
+      canImportTrack: true,
+      inTrackPreview: true,
+      hasPendingTrackMatch: true,
+    });
+    assert.equal(runtime.trackPreviewActive, true);
+    assert.equal(runtime.trackPendingUnsaved, true);
+    assert.equal(menuItems.get('file-open-folder').enabled, false);
+    assert.equal(menuItems.get('file-refresh-folder').enabled, false);
+    assert.equal(menuItems.get('file-close-folder').enabled, false);
+    assert.equal(menuItems.get('file-save-gps').enabled, false);
+    assert.equal(menuItems.get('file-settings').enabled, false);
+    assert.equal(menuItems.get('edit-undo').enabled, false);
+    assert.equal(menuItems.get('edit-copy-gps').enabled, false);
+    assert.equal(menuItems.get('edit-import-track').enabled, false);
+
+    // 3. 即使没有既有 tempGps（gpsDirty = false），只要有未应用的轨迹匹配/预览，退出前确认框也必须触发轨迹专属提示
+    runtime.gpsDirty = false;
+    const confirmed = await menuWindow.confirmDiscardUnsavedGps('退出');
+    assert.equal(confirmed, true);
+    assert.match(lastDialogOptions.message, /轨迹匹配|地图预览/);
+
+    // 4. 退出轨迹预览态后，文件和编辑菜单按正常条件恢复
+    handlers.get('edit:set-state')(null, {
+      canUndo: true,
+      canCopyGps: true,
+      canImportTrack: true,
+      inTrackPreview: false,
+      hasPendingTrackMatch: false,
+    });
+    assert.equal(runtime.trackPreviewActive, false);
+    assert.equal(runtime.trackPendingUnsaved, false);
+    assert.equal(menuItems.get('file-open-folder').enabled, true);
+    assert.equal(menuItems.get('file-refresh-folder').enabled, true);
+    assert.equal(menuItems.get('file-close-folder').enabled, true);
+    assert.equal(menuItems.get('file-settings').enabled, true);
+    assert.equal(menuItems.get('edit-undo').enabled, true);
+    assert.equal(menuItems.get('edit-copy-gps').enabled, true);
+    assert.equal(menuItems.get('edit-import-track').enabled, true);
+  } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

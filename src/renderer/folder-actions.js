@@ -272,8 +272,15 @@ async function handleProgressiveLoadComplete(payload) {
     return;
   }
   // 渐进加载期间始终按文件名自然序，全部载入完成后按当前设置（默认生成时间升序）自动排序。
+  // 若正处于轨迹地图预览态，延迟到退出预览后再排序，避免打乱预览选区与 Marker 索引。
   if (state.photos.length > 1) {
-    sortPhotosInPlace({ scrollSelected: true });
+    if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+      if (typeof deferSortAfterTrackMapPreview === 'function') {
+        deferSortAfterTrackMapPreview();
+      }
+    } else {
+      sortPhotosInPlace({ scrollSelected: true });
+    }
   }
   updateActionState();
   if (payload.folderPath) {

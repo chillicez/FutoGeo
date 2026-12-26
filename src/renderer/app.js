@@ -254,8 +254,8 @@ function bindEvents() {
   });
   els.trackPhotoTzSelect?.addEventListener('change', recomputeAndRenderTrackMatch);
   els.trackFileTzSelect?.addEventListener('change', recomputeAndRenderTrackMatch);
-  els.trackClockShiftMin?.addEventListener('input', recomputeAndRenderTrackMatch);
-  els.trackClockShiftSec?.addEventListener('input', recomputeAndRenderTrackMatch);
+  els.trackClockShiftMin?.addEventListener('input', () => scheduleRecomputeTrackMatch(240));
+  els.trackClockShiftSec?.addEventListener('input', () => scheduleRecomputeTrackMatch(240));
   els.trackClockShiftReset?.addEventListener('click', () => {
     if (els.trackClockShiftMin) els.trackClockShiftMin.value = '0';
     if (els.trackClockShiftSec) els.trackClockShiftSec.value = '0';
@@ -527,8 +527,15 @@ function bindEvents() {
     window.addEventListener('beforeunload', () => {
       flushLayoutState();
       flushMapState();
-      // 页面卸载后内存中的临时 GPS 赋值随之消失，同步清除主进程的未保存标记。
+      // 页面卸载后内存中的临时 GPS 赋值与轨迹预览状态随之消失，同步清除主进程标记。
       api.setGpsDirty?.(false);
+      const resetEdit = api.setEditState?.({
+        canUndo: false,
+        canRedo: false,
+        inTrackPreview: false,
+        hasPendingTrackMatch: false,
+      });
+      if (resetEdit && typeof resetEdit.catch === 'function') resetEdit.catch(() => {});
       unsubscribeSettings?.();
       unsubscribeOpen?.();
       unsubscribeClose?.();

@@ -139,3 +139,19 @@ test('buildPreviewTrackPoints crops window with bounding anchors, falls back on 
   assert.equal(fallback[0], trackPts[0]);
   assert.equal(fallback[fallback.length - 1], trackPts[trackPts.length - 1]);
 });
+
+test('buildPreviewTrackPoints handles 200,000 photoTimes without call stack overflow', () => {
+  const baseMs = Date.parse('2026-05-01T00:00:00Z');
+  const trackPts = Array.from({ length: 100 }, (_, i) => ({
+    lat: 35 + i * 0.001,
+    lon: 139 + i * 0.001,
+    ele: 10,
+    utcMs: baseMs + i * 60000,
+  }));
+  const hugeMatches = new Array(200000);
+  for (let i = 0; i < 200000; i += 1) {
+    hugeMatches[i] = { status: 'interpolate', photoUtcMs: baseMs + 10 * 60000 + (i % 600000) };
+  }
+  const pts = matcher.buildPreviewTrackPoints(trackPts, hugeMatches, { padMs: 60000, maxPoints: 800 });
+  assert.ok(Array.isArray(pts) && pts.length >= 2);
+});

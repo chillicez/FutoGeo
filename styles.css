@@ -4367,6 +4367,21 @@ input:focus-visible + .settings-switch {
   }
 }
 
+/* 轨迹地图预览态：冻结无关工作台控件的视觉反馈 */
+body.is-track-preview .map-search,
+body.is-track-preview .map-lock-zoom {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.preview-nav:disabled,
+.strip-fail-badge:disabled,
+.strip-expand-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* --------------------------------------------------------------------------
    自适应
    -------------------------------------------------------------------------- */

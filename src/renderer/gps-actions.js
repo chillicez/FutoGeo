@@ -337,8 +337,11 @@ async function checkAndRestoreGpsDraft(folderPath) {
 /** 把临时赋值是否存在、撤销 / 重做及 GPS 复制/粘贴/清除是否可用同步给主进程。 */
 function syncHistoryState() {
   const dirty = state.photos.some((photo) => hasValidGps(photo?.tempGps));
-  const canUndo = history.undoStack.length > 0;
-  const canRedo = history.redoStack.length > 0;
+  const inTrackPreview = typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive();
+  const hasPendingTrackMatch =
+    typeof hasUnappliedTrackMatchSession === 'function' && hasUnappliedTrackMatchSession();
+  const canUndo = !inTrackPreview && history.undoStack.length > 0;
+  const canRedo = !inTrackPreview && history.redoStack.length > 0;
   const gpsCaps = getSelectionGpsCapabilities();
   const editResult = api?.setEditState?.({
     canUndo,
@@ -349,6 +352,8 @@ function syncHistoryState() {
     canInputGps: gpsCaps.canInput,
     canImportTrack: gpsCaps.canImportTrack,
     canClearGps: gpsCaps.canClear,
+    inTrackPreview,
+    hasPendingTrackMatch,
   });
   if (editResult && typeof editResult.catch === 'function') editResult.catch(() => {});
   api?.setGpsDirty?.(dirty);
@@ -368,6 +373,18 @@ function isSelectionAllReady(indices) {
 /** 计算当前选区下 复制 / 粘贴 / 取消复制 / 清除 GPS 的可用性。 */
 function getSelectionGpsCapabilities() {
   const indices = Array.from(state.selectedIndices).filter((i) => i >= 0 && i < state.photos.length);
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    return {
+      canCopy: false,
+      canPaste: false,
+      canCancelCopy: false,
+      canInput: false,
+      canImportTrack: false,
+      canReloadGps: false,
+      canClear: false,
+      indices,
+    };
+  }
   const allReady = isSelectionAllReady(indices);
   const readyWithTimeCount = indices.filter((i) => {
     const p = state.photos[i];
@@ -377,7 +394,8 @@ function getSelectionGpsCapabilities() {
     const p = state.photos[i];
     return p && p.isLocal && p.filePath && p.loadStatus !== 'loading';
   }).length;
-  const canImportTrack = !busy.save && readyWithTimeCount > 0;
+  // 凡处于后台渐进加载（包括首次打开与重新读取刷新文件夹）期间，一律禁止导入 GPX/KML，规避后台加载与轨迹预览并发
+  const canImportTrack = !busy.save && !busy.open && !folderProgressiveLoading && readyWithTimeCount > 0;
   const canReloadGps = !busy.save && !busy.open && !folderProgressiveLoading && readyLocalCount > 0;
   if (!allReady) {
     return {
@@ -557,7 +575,7 @@ function confirmGpsInputDialog() {
 
 function updateCopiedGpsUI() {
   if (!els.copiedGpsBanner || !els.copiedGpsText) return;
-  if (!copiedGps) {
+  if (!copiedGps || (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive())) {
     els.copiedGpsBanner.hidden = true;
     return;
   }

@@ -372,7 +372,14 @@ async function createI18nEnricher({ srcDir, gnDir, eu27, log }) {
   const ne1Path = path.join(srcDir, 'ne1_10m.geojson');
   const ne1ByCountry = fs.existsSync(ne1Path) ? loadNeAdmin1ByCountry(ne1Path) : new Map();
   const jpKrTablePath = path.join(__dirname, '..', 'data', 'jp-kr-admin2-i18n.json');
-  const jpKrTable = fs.existsSync(jpKrTablePath) ? io.readJson(jpKrTablePath) : null;
+  let jpKrTable = null;
+  if (fs.existsSync(jpKrTablePath)) {
+    jpKrTable = io.readJson(jpKrTablePath);
+  } else {
+    const warnMsg = `未找到 ${jpKrTablePath}，日韩 admin2 多语言增强将降级跳过（产物将缺少日韩部分中/日/韩译名）`;
+    if (typeof log === 'function') log(`警告：${warnMsg}`);
+    else console.warn(`[reverse-build] 警告：${warnMsg}`);
+  }
   const eu27Set = new Set(eu27);
   const gn = gnDir ? await loadGeoNamesData(gnDir, eu27Set, log) : null;
 

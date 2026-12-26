@@ -270,6 +270,9 @@ function registerAllIpcHandlers(ipcMain, ctx) {
   });
 
   ipcMain.handle('folder:close', async () => {
+    runtime.trackPreviewActive = false;
+    runtime.trackPendingUnsaved = false;
+    menuWindow.syncTrackPreviewMenu?.();
     await folderLoader.closeCurrentFolder();
     return { ok: true };
   });
@@ -360,6 +363,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
       locked: runtime.layoutLocked,
       leftRatio: settings.layout.leftRatio,
       previewRatio: settings.layout.previewRatio,
+      exifLabelRatio: settings.layout.exifLabelRatio,
       filmstripHeight: settings.layout.filmstripHeight,
       leftBottomTab: settings.layout.leftBottomTab === 'explorer' ? 'explorer' : 'exif',
     };
@@ -413,7 +417,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
   ipcMain.handle('settings:save-map-services', async (_event, payload) => {
     const settings = settingsStore.getSettings();
     settings.mapServices = settingsStore.sanitizeMapServices(payload);
-    settingsStore.persistSettings();
+    await settingsStore.persistSettingsAsync();
     return { ok: true, settings: settings.mapServices };
   });
 
@@ -732,10 +736,22 @@ function registerAllIpcHandlers(ipcMain, ctx) {
   });
 
   ipcMain.handle('edit:set-state', (_event, payload) => {
+    const inPreview = Boolean(payload?.inTrackPreview);
+    const prevPreview = Boolean(runtime.trackPreviewActive);
+    runtime.trackPreviewActive = inPreview;
+    runtime.trackPendingUnsaved = Boolean(payload?.hasPendingTrackMatch);
+    if (prevPreview !== inPreview) {
+      if (typeof menuWindow.syncTrackPreviewMenu === 'function') {
+        menuWindow.syncTrackPreviewMenu();
+      } else {
+        menuWindow.syncFolderMenu?.();
+        menuWindow.syncSaveGpsMenu?.();
+      }
+    }
     const menu = Menu.getApplicationMenu();
     const setEnabled = (id, value) => {
       const item = menu?.getMenuItemById(id);
-      if (item && value !== undefined) item.enabled = Boolean(value);
+      if (item && value !== undefined) item.enabled = !inPreview && Boolean(value);
     };
     setEnabled('edit-undo', payload?.canUndo);
     setEnabled('edit-redo', payload?.canRedo);
@@ -749,6 +765,13 @@ function registerAllIpcHandlers(ipcMain, ctx) {
   });
 
   ipcMain.handle('track:open-and-parse', async () => {
+    if (runtime.folderBusy || runtime.folderLoading || runtime.gpsSaving) {
+      return {
+        canceled: false,
+        ok: false,
+        error: '正在后台读取或保存照片信息，请等待完成后再导入轨迹',
+      };
+    }
     const mainWindow = runtime.mainWindow;
     if (!mainWindow || mainWindow.isDestroyed()) return { canceled: true };
     const picked = await dialog.showOpenDialog(mainWindow, {

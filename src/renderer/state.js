@@ -558,6 +558,7 @@ function cacheElements() {
     'stripFailPopoverTitle',
     'stripFailClose',
     'stripFailList',
+    'stripHintText',
     'stripExpandBtn',
     'stripExpandIcon',
     'filmstripBackdrop',

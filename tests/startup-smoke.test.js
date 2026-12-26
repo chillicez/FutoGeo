@@ -79,4 +79,42 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   sandbox.switchSettingsTab('general');
   assert.equal(sandbox.settingsIsDirty('map'), false, 'map tab should not become dirty after switching away');
   assert.equal(sandbox.settingsIsDirty(), false, 'overall settings should remain clean without user edits');
+
+  // 回归测试：后台渐进加载（含重新读取文件夹）时禁止 canImportTrack；轨迹地图预览激活时冻结全部选区 GPS 编辑能力
+  vm.runInContext(
+    `
+    state.photos = [{
+      id: 'p1',
+      isLocal: true,
+      filePath: 'C:/album/a.jpg',
+      loadStatus: 'ready',
+      takenWallMs: 1700000000000,
+      gps: { latitude: 35.68, longitude: 139.76, altitude: 10 },
+      tempGps: null,
+      hasGps: true,
+    }];
+    state.selectedIndices = new Set([0]);
+    state.selectedIndex = 0;
+    `,
+    sandbox
+  );
+  assert.equal(sandbox.getSelectionGpsCapabilities().canImportTrack, true);
+
+  vm.runInContext('folderProgressiveLoading = true;', sandbox);
+  assert.equal(
+    sandbox.getSelectionGpsCapabilities().canImportTrack,
+    false,
+    'must disallow track import while folderProgressiveLoading is active'
+  );
+  vm.runInContext('folderProgressiveLoading = false;', sandbox);
+
+  vm.runInContext('trackMatchState.mapPreviewActive = true;', sandbox);
+  const frozenCaps = sandbox.getSelectionGpsCapabilities();
+  assert.equal(frozenCaps.canCopy, false);
+  assert.equal(frozenCaps.canPaste, false);
+  assert.equal(frozenCaps.canInput, false);
+  assert.equal(frozenCaps.canImportTrack, false);
+  assert.equal(frozenCaps.canReloadGps, false);
+  assert.equal(frozenCaps.canClear, false);
+  vm.runInContext('trackMatchState.mapPreviewActive = false;', sandbox);
 });

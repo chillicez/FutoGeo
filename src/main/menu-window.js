@@ -15,20 +15,50 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
   function syncSaveGpsMenu() {
     const menu = Menu.getApplicationMenu();
     const item = menu?.getMenuItemById('file-save-gps');
-    if (item) item.enabled = runtime.gpsDirty && !runtime.gpsSaving && !runtime.folderLoading;
+    if (item) {
+      item.enabled = !runtime.trackPreviewActive && runtime.gpsDirty && !runtime.gpsSaving && !runtime.folderLoading;
+    }
   }
 
   function syncFolderMenu() {
     const menu = Menu.getApplicationMenu();
+    const inPreview = Boolean(runtime.trackPreviewActive);
+    const openItem = menu?.getMenuItemById('file-open-folder');
     const closeItem = menu?.getMenuItemById('file-close-folder');
     const refreshItem = menu?.getMenuItemById('file-refresh-folder');
-    if (closeItem) closeItem.enabled = Boolean(runtime.currentFolderPath) && !runtime.folderBusy;
-    if (refreshItem) refreshItem.enabled = Boolean(runtime.currentFolderPath) && !runtime.folderBusy && !runtime.folderLoading;
+    const settingsItem = menu?.getMenuItemById('file-settings');
+    const reloadItem = menu?.getMenuItemById('view-reload');
+    if (openItem) openItem.enabled = !inPreview && !runtime.folderBusy;
+    if (closeItem) closeItem.enabled = !inPreview && Boolean(runtime.currentFolderPath) && !runtime.folderBusy;
+    if (refreshItem) {
+      refreshItem.enabled =
+        !inPreview && Boolean(runtime.currentFolderPath) && !runtime.folderBusy && !runtime.folderLoading;
+    }
+    if (settingsItem) settingsItem.enabled = !inPreview;
+    if (reloadItem) reloadItem.enabled = !inPreview;
+  }
+
+  function syncTrackPreviewMenu() {
+    syncFolderMenu();
+    syncSaveGpsMenu();
   }
 
   async function confirmDiscardUnsavedGps(verb) {
     const mainWindow = runtime.mainWindow;
     if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const hasGps = Boolean(runtime.gpsDirty);
+    const hasTrack = Boolean(runtime.trackPendingUnsaved);
+    let title = '有未保存的 GPS 赋值';
+    let message = '有临时 GPS 赋值尚未写入照片';
+    let detail = `这些赋值目前只保存在内存中，${verb}后会全部丢失。确定仍要${verb}吗？`;
+    if (hasGps && hasTrack) {
+      message = '有未保存的临时 GPS 赋值，且当前轨迹匹配/预览尚未应用';
+      detail = `未写入照片的临时 GPS 与本次尚未点击“应用”的 GPX/KML 轨迹匹配及精调结果在${verb}后都会丢失。确定仍要${verb}吗？`;
+    } else if (hasTrack && !hasGps) {
+      title = '轨迹匹配尚未应用';
+      message = '当前 GPX / KML 轨迹匹配或地图预览尚未点击“应用”';
+      detail = `本次轨迹匹配与地图手动精调结果目前仅在预览内存中，${verb}后将全部丢失。确定仍要${verb}吗？`;
+    }
     try {
       const { response } = await dialog.showMessageBox(mainWindow, {
         type: 'warning',
@@ -36,9 +66,9 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
         defaultId: 0,
         cancelId: 0,
         noLink: true,
-        title: '有未保存的 GPS 赋值',
-        message: '有临时 GPS 赋值尚未写入照片',
-        detail: `这些赋值目前只保存在内存中，${verb}后会全部丢失。确定仍要${verb}吗？`,
+        title,
+        message,
+        detail,
       });
       return response === 1;
     } catch {
@@ -90,8 +120,10 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
         label: '文件',
         submenu: [
           {
+            id: 'file-open-folder',
             label: '打开文件夹…',
             accelerator: 'CmdOrCtrl+O',
+            enabled: !runtime.trackPreviewActive && !runtime.folderBusy,
             click: () => sendMenuAction('menu:open-folder'),
           },
           {
@@ -116,8 +148,10 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
           },
           { type: 'separator' },
           {
+            id: 'file-settings',
             label: '设置…',
             accelerator: 'CmdOrCtrl+,',
+            enabled: !runtime.trackPreviewActive,
             click: () => sendMenuAction('menu:settings'),
           },
           {
@@ -211,7 +245,7 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     const viewSubmenu = [];
     if (process.argv.includes('--dev')) {
       viewSubmenu.push(
-        { role: 'reload', label: '重新加载' },
+        { id: 'view-reload', role: 'reload', label: '重新加载', enabled: !runtime.trackPreviewActive },
         { role: 'toggleDevTools', label: '开发者工具' },
         { type: 'separator' }
       );
@@ -264,6 +298,13 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
 
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+    mainWindow.webContents.on('did-start-loading', () => {
+      if (runtime.trackPreviewActive || runtime.trackPendingUnsaved) {
+        runtime.trackPreviewActive = false;
+        runtime.trackPendingUnsaved = false;
+        syncTrackPreviewMenu();
+      }
+    });
 
     mainWindow.once('ready-to-show', () => {
       if (settings.window.maximized) {
@@ -282,7 +323,7 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     mainWindow.on('close', (event) => {
       settingsStore.captureWindowState();
       settingsStore.flushSettings();
-      if (runtime.forceClose || !runtime.gpsDirty) return;
+      if (runtime.forceClose || (!runtime.gpsDirty && !runtime.trackPendingUnsaved)) return;
       event.preventDefault();
       if (runtime.closePromptOpen) return;
       runtime.closePromptOpen = true;
@@ -314,6 +355,7 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     sendMenuAction,
     syncSaveGpsMenu,
     syncFolderMenu,
+    syncTrackPreviewMenu,
     confirmDiscardUnsavedGps,
     confirmUnsavedGpsAction,
     buildApplicationMenu,

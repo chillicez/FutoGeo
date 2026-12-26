@@ -9,18 +9,20 @@
  */
 
 const fsSync = require('node:fs');
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const core = require('../shared/reverse-geocode-core');
 const { isOutOfChina } = require('../shared/coords');
-const { writeFileAtomic } = require('./constants');
+const { version: APP_VERSION } = require('../../package.json');
 
 const REVERSE_CACHE_FILE = 'reverse-geo-cache.json';
-const MAX_LOADED_COUNTRIES = 3;
+const MAX_LOADED_COUNTRIES = 6;
 const MAX_MEM_CACHE = 2000;
 const MAX_DISK_REMOTE_CACHE = 5000;
 const DEFAULT_REMOTE_MIN_INTERVAL_MS = 2000;
 const REMOTE_TIMEOUT_MS = 6500;
 const BBOX_PAD_DEG = 0.2;
+const DEFAULT_USER_AGENT = `FutoGeo/${APP_VERSION || '1.0.0'} (+https://github.com/chillicez/FutoGeo)`;
 
 function resolveEffectiveLang(configuredLang, systemLocale = '') {
   if (configuredLang === 'zh' || configuredLang === 'en' || configuredLang === 'ja') {
@@ -33,8 +35,14 @@ function resolveEffectiveLang(configuredLang, systemLocale = '') {
   return 'en';
 }
 
-function isRoughlyInJapan(lat, lon) {
-  return lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154 && isOutOfChina(lat, lon);
+function isRoughlyInJapan(lat, lon, jpBbox = null) {
+  if (!isOutOfChina(lat, lon)) return false;
+  // 排除朝鲜半岛主体区域，避免韩国坐标在纯远程模式下被误判为日本
+  if (lat >= 33.1 && lat <= 43.0 && lon >= 124.0 && lon <= 129.6) return false;
+  if (Array.isArray(jpBbox) && jpBbox.length >= 4) {
+    return isPointInPaddedBbox(lon, lat, jpBbox, 0.1);
+  }
+  return lat >= 24.0 && lat <= 45.6 && lon >= 122.9 && lon <= 154.0;
 }
 
 function hasLatinOnlySegment(display) {
@@ -42,7 +50,7 @@ function hasLatinOnlySegment(display) {
   return display
     .split(' · ')
     .map((s) => s.trim())
-    .some((seg) => /[A-Za-z]/.test(seg) && !/[\u3040-\u30ff\u3400-\u9fff]/.test(seg));
+    .some((seg) => /[A-Za-z]/.test(seg) && /^[A-Za-z0-9\s,'\-./()]+$/.test(seg));
 }
 
 function getOsmAcceptLanguage(lang, { inJapan = false } = {}) {
@@ -113,15 +121,22 @@ function createReverseGeoService({
   fetchJsonWithTimeout,
   remoteMinIntervalMs = DEFAULT_REMOTE_MIN_INTERVAL_MS,
   maxLoadedCountries = MAX_LOADED_COUNTRIES,
+  userAgent = DEFAULT_USER_AGENT,
 }) {
   const resolvedDataDir = path.resolve(dataDir);
 
-  // 按国家懒加载离线索引状态
+  // 按国家懒加载离线索引状态（异步读盘 + 失败缓存 + 并发去重）
+  let indexGeneration = 0;
   let manifest = null;
   let manifestLoadFailed = false;
+  let manifestLoadPromise = null;
   let globalCountriesShard = null;
   let globalAdmin1Shard = null;
+  let globalAdmin1Failed = false;
+  let globalAdmin1Promise = null;
   const loadedCountryShards = new Map(); // cc -> { admin1?, admin2?, admin3? } (已解码分片对象)
+  const failedCountries = new Set();
+  const loadingCountries = new Map(); // cc -> Promise<boolean>
   const countryLruOrder = []; // 最近使用在末尾
 
   // 结果内存 LRU 缓存（含本地与远程结果）
@@ -132,6 +147,7 @@ function createReverseGeoService({
   const diskRemoteCache = new Map(); // fullKey -> { display, source, lang, ts }
   let diskSaveTimer = null;
   let diskSaveQueue = Promise.resolve();
+  let diskSaveGeneration = 0;
 
   // 远程严格限速队列（默认最快 2 秒一次）与并发去重
   let remoteQueue = Promise.resolve();
@@ -181,17 +197,28 @@ function createReverseGeoService({
   }
 
   function scheduleDiskCacheSave() {
+    diskSaveGeneration += 1;
+    const scheduledGen = diskSaveGeneration;
     if (diskSaveTimer) clearTimeout(diskSaveTimer);
     diskSaveTimer = setTimeout(() => {
       diskSaveTimer = null;
+      if (scheduledGen !== diskSaveGeneration) return;
       const target = getDiskCachePath();
       if (!target) return;
       const content = serializeDiskCache();
       const task = diskSaveQueue.then(async () => {
+        if (scheduledGen !== diskSaveGeneration) return;
+        const tmp = `${target}.tmp.${process.pid}.${scheduledGen}.${Date.now()}`;
         try {
-          await writeFileAtomic(target, content);
+          await fs.mkdir(path.dirname(target), { recursive: true });
+          await fs.writeFile(tmp, content, 'utf8');
+          if (scheduledGen !== diskSaveGeneration) {
+            await fs.rm(tmp, { force: true }).catch(() => {});
+            return;
+          }
+          await fs.rename(tmp, target);
         } catch {
-          // 忽略持久化失败。
+          await fs.rm(tmp, { force: true }).catch(() => {});
         }
       });
       diskSaveQueue = task.catch(() => {});
@@ -200,6 +227,7 @@ function createReverseGeoService({
   }
 
   function flushRemoteCacheSync() {
+    diskSaveGeneration += 1;
     if (diskSaveTimer) {
       clearTimeout(diskSaveTimer);
       diskSaveTimer = null;
@@ -207,7 +235,7 @@ function createReverseGeoService({
     if (diskRemoteCache.size === 0) return;
     const target = getDiskCachePath();
     if (!target) return;
-    const tmp = `${target}.tmp.${process.pid}.${Date.now()}`;
+    const tmp = `${target}.tmp.${process.pid}.sync.${Date.now()}`;
     try {
       fsSync.mkdirSync(path.dirname(target), { recursive: true });
       fsSync.writeFileSync(tmp, serializeDiskCache(), 'utf8');
@@ -246,41 +274,70 @@ function createReverseGeoService({
     scheduleDiskCacheSave();
   }
 
-  function ensureManifestAndGlobalCountries() {
+  async function ensureManifestAndGlobalCountries() {
     if (manifestLoadFailed) return false;
     if (manifest && globalCountriesShard) return true;
-    try {
-      const manifestPath = path.join(resolvedDataDir, 'manifest.json');
-      if (!fsSync.existsSync(manifestPath)) {
-        manifestLoadFailed = true;
+    if (manifestLoadPromise) return manifestLoadPromise;
+    const gen = indexGeneration;
+    manifestLoadPromise = (async () => {
+      try {
+        const manifestPath = path.join(resolvedDataDir, 'manifest.json');
+        const manifestRaw = await fs.readFile(manifestPath, 'utf8');
+        const parsedManifest = JSON.parse(manifestRaw);
+        const gcMeta = parsedManifest?.global?.countries;
+        let decodedGlobalCountries = null;
+        if (gcMeta?.file) {
+          const gcRaw = await fs.readFile(path.join(resolvedDataDir, gcMeta.file), 'utf8');
+          decodedGlobalCountries = core.decodeShard(JSON.parse(gcRaw));
+        }
+        if (gen !== indexGeneration) return false;
+        manifest = parsedManifest;
+        globalCountriesShard = decodedGlobalCountries;
+        if (!manifest || !globalCountriesShard) {
+          manifestLoadFailed = true;
+          return false;
+        }
+        return true;
+      } catch (err) {
+        if (gen === indexGeneration) {
+          manifestLoadFailed = true;
+          manifest = null;
+          globalCountriesShard = null;
+          console.warn('[reverse-geo] 离线反查 manifest/全球国家分片加载失败:', err?.message || err);
+        }
         return false;
+      } finally {
+        if (gen === indexGeneration) manifestLoadPromise = null;
       }
-      manifest = JSON.parse(fsSync.readFileSync(manifestPath, 'utf8'));
-      const gcMeta = manifest?.global?.countries;
-      if (gcMeta?.file) {
-        const raw = JSON.parse(fsSync.readFileSync(path.join(resolvedDataDir, gcMeta.file), 'utf8'));
-        globalCountriesShard = core.decodeShard(raw);
-      }
-      return Boolean(manifest && globalCountriesShard);
-    } catch {
-      manifestLoadFailed = true;
-      manifest = null;
-      globalCountriesShard = null;
-      return false;
-    }
+    })();
+    return manifestLoadPromise;
   }
 
-  function ensureGlobalAdmin1() {
+  async function ensureGlobalAdmin1() {
     if (globalAdmin1Shard) return globalAdmin1Shard;
+    if (globalAdmin1Failed) return null;
+    if (globalAdmin1Promise) return globalAdmin1Promise;
     const gaMeta = manifest?.global?.admin1;
     if (!gaMeta?.file) return null;
-    try {
-      const raw = JSON.parse(fsSync.readFileSync(path.join(resolvedDataDir, gaMeta.file), 'utf8'));
-      globalAdmin1Shard = core.decodeShard(raw);
-      return globalAdmin1Shard;
-    } catch {
-      return null;
-    }
+    const gen = indexGeneration;
+    globalAdmin1Promise = (async () => {
+      try {
+        const raw = JSON.parse(await fs.readFile(path.join(resolvedDataDir, gaMeta.file), 'utf8'));
+        const decoded = core.decodeShard(raw);
+        if (gen !== indexGeneration) return null;
+        globalAdmin1Shard = decoded;
+        return globalAdmin1Shard;
+      } catch (err) {
+        if (gen === indexGeneration) {
+          globalAdmin1Failed = true;
+          console.warn('[reverse-geo] 离线反查 GLOBAL/admin1 加载失败:', err?.message || err);
+        }
+        return null;
+      } finally {
+        if (gen === indexGeneration) globalAdmin1Promise = null;
+      }
+    })();
+    return globalAdmin1Promise;
   }
 
   function touchCountryLru(cc) {
@@ -294,41 +351,71 @@ function createReverseGeoService({
     }
   }
 
-  function ensureCountryLoaded(cc) {
-    if (!manifest?.countries?.[cc]) return false;
+  async function ensureCountryLoaded(cc) {
+    if (!manifest?.countries?.[cc] || failedCountries.has(cc)) return false;
     if (loadedCountryShards.has(cc)) {
       touchCountryLru(cc);
       return true;
     }
-    const entry = manifest.countries[cc];
-    const decodedLevels = {};
-    try {
-      for (const [level, meta] of Object.entries(entry.shards || {})) {
-        if (!meta?.file) continue;
-        const raw = JSON.parse(fsSync.readFileSync(path.join(resolvedDataDir, meta.file), 'utf8'));
-        decodedLevels[level] = core.decodeShard(raw);
-      }
-    } catch {
-      return false;
+    if (loadingCountries.has(cc)) {
+      return loadingCountries.get(cc);
     }
-    if (Object.keys(decodedLevels).length === 0) return false;
-    loadedCountryShards.set(cc, decodedLevels);
-    touchCountryLru(cc);
-    return true;
+    const entry = manifest.countries[cc];
+    const gen = indexGeneration;
+    const task = (async () => {
+      const decodedLevels = {};
+      try {
+        for (const [level, meta] of Object.entries(entry.shards || {})) {
+          if (!meta?.file) continue;
+          const raw = JSON.parse(await fs.readFile(path.join(resolvedDataDir, meta.file), 'utf8'));
+          decodedLevels[level] = core.decodeShard(raw);
+        }
+      } catch (err) {
+        if (gen === indexGeneration) {
+          failedCountries.add(cc);
+          console.warn(`[reverse-geo] 离线反查分片 ${cc} 加载失败:`, err?.message || err);
+        }
+        return false;
+      }
+      if (gen !== indexGeneration) return false;
+      if (Object.keys(decodedLevels).length === 0) {
+        failedCountries.add(cc);
+        return false;
+      }
+      loadedCountryShards.set(cc, decodedLevels);
+      touchCountryLru(cc);
+      return true;
+    })().finally(() => {
+      if (gen === indexGeneration) loadingCountries.delete(cc);
+    });
+    loadingCountries.set(cc, task);
+    return task;
   }
 
   function releaseOfflineIndex() {
+    indexGeneration += 1;
     manifest = null;
     manifestLoadFailed = false;
+    manifestLoadPromise = null;
     globalCountriesShard = null;
     globalAdmin1Shard = null;
+    globalAdmin1Failed = false;
+    globalAdmin1Promise = null;
     loadedCountryShards.clear();
+    failedCountries.clear();
+    loadingCountries.clear();
     countryLruOrder.length = 0;
     memCache.clear();
   }
 
-  function queryOffline(lat, lon, lang) {
-    if (!ensureManifestAndGlobalCountries()) return null;
+  async function warmUp() {
+    const revCfg = getSettings?.()?.mapServices?.reverseGeocode || {};
+    if (!revCfg.enabled || revCfg.useLocalDb === false) return false;
+    return ensureManifestAndGlobalCountries();
+  }
+
+  async function queryOffline(lat, lon, lang) {
+    if (!(await ensureManifestAndGlobalCountries())) return null;
 
     const countryNames = new Map();
     for (const [cc, entry] of Object.entries(manifest.countries || {})) {
@@ -370,11 +457,13 @@ function createReverseGeoService({
     const detail = new Map();
     const detailList = [];
     for (const cc of candidateCcs) {
-      if (ensureCountryLoaded(cc)) {
+      if (await ensureCountryLoaded(cc)) {
         const entry = loadedCountryShards.get(cc);
-        detail.set(cc, entry);
-        if (entry.admin1 && entry.admin1.bbox) {
-          detailList.push({ cc, admin1: entry.admin1, bbox: entry.admin1.bbox });
+        if (entry) {
+          detail.set(cc, entry);
+          if (entry.admin1 && entry.admin1.bbox) {
+            detailList.push({ cc, admin1: entry.admin1, bbox: entry.admin1.bbox });
+          }
         }
       }
     }
@@ -384,7 +473,7 @@ function createReverseGeoService({
     const index = {
       manifest,
       countries: globalCountriesShard,
-      admin1: needGlobalAdmin1 ? ensureGlobalAdmin1() : globalAdmin1Shard,
+      admin1: needGlobalAdmin1 ? await ensureGlobalAdmin1() : globalAdmin1Shard,
       detail,
       detailList,
       countryNames,
@@ -394,7 +483,7 @@ function createReverseGeoService({
 
     // 若候选精细国未命中但落在了其他非精细覆盖国，补加载 GLOBAL/admin1 再查一次
     if (res?.ok && res.country?.code && !detail.has(res.country.code) && !res.admin1 && !globalAdmin1Shard) {
-      index.admin1 = ensureGlobalAdmin1();
+      index.admin1 = await ensureGlobalAdmin1();
       if (index.admin1) {
         res = core.reverseGeocode(index, lat, lon, { lang, crs: 'wgs84' });
       }
@@ -427,6 +516,28 @@ function createReverseGeoService({
     return next;
   }
 
+  function isPointInJapan(lat, lon) {
+    if (globalCountriesShard && manifest) {
+      const probe = core.reverseGeocode(
+        {
+          manifest,
+          countries: globalCountriesShard,
+          admin1: null,
+          detail: new Map(),
+          detailList: [],
+          countryNames: new Map(),
+        },
+        lat,
+        lon,
+        { lang: 'en', crs: 'wgs84' }
+      );
+      if (probe?.ok && probe.country?.code) {
+        return probe.country.code === 'JP';
+      }
+    }
+    return isRoughlyInJapan(lat, lon, manifest?.countries?.JP?.bbox || null);
+  }
+
   async function queryRemoteChain(lat, lon, lang, settings) {
     const mapCfg = settings?.mapServices || {};
     const revCfg = mapCfg.reverseGeocode || {};
@@ -443,7 +554,9 @@ function createReverseGeoService({
           ver: 1,
         });
         const tdtUrl = `https://api.tianditu.gov.cn/geocoder?postStr=${encodeURIComponent(postStr)}&type=geocode&tk=${encodeURIComponent(String(tdtCfg.token).trim())}`;
-        const data = await enqueueRemote(() => fetchJsonWithTimeout(tdtUrl, REMOTE_TIMEOUT_MS));
+        const data = await enqueueRemote(() =>
+          fetchJsonWithTimeout(tdtUrl, REMOTE_TIMEOUT_MS, { headers: { 'User-Agent': userAgent } })
+        );
         const display = formatTiandituAddress(data);
         if (display) {
           return { ok: true, display, source: 'tianditu', accuracy: 'remote', lang };
@@ -453,7 +566,7 @@ function createReverseGeoService({
       }
     }
 
-    const inJapan = isRoughlyInJapan(lat, lon);
+    const inJapan = isPointInJapan(lat, lon);
     try {
       const fetchOsm = async (acceptLang) => {
         const osmUrl =
@@ -462,7 +575,9 @@ function createReverseGeoService({
           `&lon=${encodeURIComponent(lon.toFixed(6))}` +
           `&zoom=14&addressdetails=1` +
           `&accept-language=${encodeURIComponent(acceptLang)}`;
-        const data = await enqueueRemote(() => fetchJsonWithTimeout(osmUrl, REMOTE_TIMEOUT_MS));
+        const data = await enqueueRemote(() =>
+          fetchJsonWithTimeout(osmUrl, REMOTE_TIMEOUT_MS, { headers: { 'User-Agent': userAgent } })
+        );
         return formatOsmAddress(data);
       };
 
@@ -516,7 +631,7 @@ function createReverseGeoService({
     ensureDiskCacheLoaded();
     if (diskRemoteCache.has(fullKey)) {
       const diskHit = diskRemoteCache.get(fullKey);
-      const staleJpEnglish = lang === 'zh' && isRoughlyInJapan(lat, lon) && hasLatinOnlySegment(diskHit.display);
+      const staleJpEnglish = lang === 'zh' && isPointInJapan(lat, lon) && hasLatinOnlySegment(diskHit.display);
       if (!staleJpEnglish) {
         const entry = { display: diskHit.display, source: diskHit.source, accuracy: 'remote', lang: diskHit.lang };
         putMemCache(fullKey, entry);
@@ -533,7 +648,7 @@ function createReverseGeoService({
 
     // 3. 本地离线行政区库（若启用）
     if (revCfg.useLocalDb !== false) {
-      const offlineHit = queryOffline(lat, lon, lang);
+      const offlineHit = await queryOffline(lat, lon, lang);
       if (offlineHit && offlineHit.display) {
         putMemCache(fullKey, offlineHit);
         return { ...offlineHit, cacheKey: fullKey, fromCache: false };
@@ -602,6 +717,7 @@ function createReverseGeoService({
       resolveEffectiveLang(lang, typeof getSystemLocale === 'function' ? getSystemLocale() : ''),
     reverseGeocode,
     reverseGeocodeBatch,
+    warmUp,
     releaseOfflineIndex,
     flushRemoteCacheSync,
     getLoadedCountries,
@@ -610,6 +726,8 @@ function createReverseGeoService({
 
 module.exports = {
   resolveEffectiveLang,
+  isRoughlyInJapan,
+  hasLatinOnlySegment,
   formatTiandituAddress,
   formatOsmAddress,
   createReverseGeoService,

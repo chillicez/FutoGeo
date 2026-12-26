@@ -18,10 +18,14 @@ const { toFiniteNumberOrNull } = require('./metadata');
 
 const SETTINGS_FILE = 'settings.json';
 const MAP_STATE_FILE = 'map-state.json';
+const FALLBACK_KEY_FILE = '.futogeo-fallback.key';
 const SECRET_DPAPI_PREFIX = 'enc:dpapi:';
 const SECRET_AES_PREFIX = 'enc:aes:';
+const SECRET_AES_V2_MARKER = 'v2:';
 
-function getFallbackCipherKey() {
+const fallbackKeyCache = new Map();
+
+function getLegacyFallbackCipherKey() {
   let user = 'local';
   try {
     user = os.userInfo().username || 'local';
@@ -32,6 +36,46 @@ function getFallbackCipherKey() {
   return crypto.createHash('sha256').update(seed, 'utf8').digest();
 }
 
+/**
+ * 降级 AES-256-GCM 随机密钥：仅在 safeStorage 不可用时使用。
+ * 首次生成 32 字节随机密钥并保存至用户配置目录受限文件（0600），避免可推导的固定种子。
+ */
+function getFallbackCipherKey() {
+  let baseDir = '';
+  try {
+    baseDir = app?.getPath?.('userData') || '';
+  } catch {
+    baseDir = '';
+  }
+  if (!baseDir) return getLegacyFallbackCipherKey();
+
+  const keyPath = path.join(baseDir, FALLBACK_KEY_FILE);
+  if (fallbackKeyCache.has(keyPath)) return fallbackKeyCache.get(keyPath);
+
+  try {
+    if (fsSync.existsSync(keyPath)) {
+      const hex = fsSync.readFileSync(keyPath, 'utf8').trim();
+      if (/^[0-9a-f]{64}$/i.test(hex)) {
+        const keyBuf = Buffer.from(hex, 'hex');
+        fallbackKeyCache.set(keyPath, keyBuf);
+        return keyBuf;
+      }
+    }
+    const freshKey = crypto.randomBytes(32);
+    fsSync.mkdirSync(baseDir, { recursive: true });
+    fsSync.writeFileSync(keyPath, freshKey.toString('hex'), { encoding: 'utf8', mode: 0o600 });
+    try {
+      fsSync.chmodSync(keyPath, 0o600);
+    } catch {
+      // Windows 忽略 chmod。
+    }
+    fallbackKeyCache.set(keyPath, freshKey);
+    return freshKey;
+  } catch {
+    return getLegacyFallbackCipherKey();
+  }
+}
+
 // 缓存已加密的明文 -> 密文映射，确保同步退出落盘（will-quit）时不触发已弃用的 safeStorage 同步 API。
 const encryptedSecretCache = new Map();
 
@@ -40,20 +84,32 @@ function encryptSecretAes(plain) {
   const cipher = crypto.createCipheriv('aes-256-gcm', getFallbackCipherKey(), iv);
   const enc = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return `${SECRET_AES_PREFIX}${iv.toString('base64')}:${tag.toString('base64')}:${enc.toString('base64')}`;
+  return `${SECRET_AES_PREFIX}${SECRET_AES_V2_MARKER}${iv.toString('base64')}:${tag.toString('base64')}:${enc.toString('base64')}`;
+}
+
+function decryptSecretAesWithKey(parts, keyBuf) {
+  const iv = Buffer.from(parts[0], 'base64');
+  const tag = Buffer.from(parts[1], 'base64');
+  const data = Buffer.from(parts[2], 'base64');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', keyBuf, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
 }
 
 function decryptSecretAes(stored) {
   try {
-    const parts = stored.slice(SECRET_AES_PREFIX.length).split(':');
+    const body = stored.slice(SECRET_AES_PREFIX.length);
+    if (body.startsWith(SECRET_AES_V2_MARKER)) {
+      const parts = body.slice(SECRET_AES_V2_MARKER.length).split(':');
+      if (parts.length !== 3) return { value: '', wasPlaintext: false, failed: true };
+      const plain = decryptSecretAesWithKey(parts, getFallbackCipherKey());
+      return { value: plain, wasPlaintext: false };
+    }
+    // 兼容旧版确定性密钥密文（v1），读取成功后标记为待升级以便下次自动重加密
+    const parts = body.split(':');
     if (parts.length !== 3) return { value: '', wasPlaintext: false, failed: true };
-    const iv = Buffer.from(parts[0], 'base64');
-    const tag = Buffer.from(parts[1], 'base64');
-    const data = Buffer.from(parts[2], 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', getFallbackCipherKey(), iv);
-    decipher.setAuthTag(tag);
-    const plain = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
-    return { value: plain, wasPlaintext: false };
+    const plain = decryptSecretAesWithKey(parts, getLegacyFallbackCipherKey());
+    return { value: plain, wasPlaintext: true };
   } catch {
     return { value: '', wasPlaintext: false, failed: true };
   }
