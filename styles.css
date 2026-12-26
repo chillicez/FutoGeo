@@ -4559,7 +4559,7 @@ body:not(.is-empty) .preview-panel:not(.is-expanded) #previewImage {
 
 /* 轨迹地图预览态：冻结无关工作台控件的视觉反馈 */
 body.is-track-preview .map-search,
-body.is-track-preview .map-lock-zoom {
+body.is-track-preview .map-lock-zoom:not(.map-lock-provider) {
   opacity: 0.45;
   pointer-events: none;
 }

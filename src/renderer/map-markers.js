@@ -227,6 +227,11 @@ function setMapLockZoom(locked, { toast = '' } = {}) {
   if (toast) showToast(toast, 'info', 2600);
 }
 
+function setMapLockProvider(locked) {
+  mapLockProvider = Boolean(locked);
+  if (els.mapLockProviderCheck) els.mapLockProviderCheck.checked = mapLockProvider;
+}
+
 function pulseThumbs(indices) {
   if (!Array.isArray(indices) || indices.length === 0) return;
   if (pulseTimer) {
@@ -473,6 +478,7 @@ function getMapStateSnapshot() {
     latitude: center.latitude,
     longitude: center.longitude,
     zoom: map.getZoom(),
+    lockProvider: Boolean(mapLockProvider),
   };
 }
 
@@ -505,7 +511,7 @@ function flushMapState() {
 /** 选中含 GPS 的照片：在坐标处显示 Marker，并平滑移动到该点、缩放至 14。 */
 /** 按照片所在区域自动切换国内外底图（仅在当前接口与区域不匹配时切换）。 */
 function autoSwitchProviderForGps(gps) {
-  if (!mapServices?.autoSwitchRegion || !gps) return;
+  if (mapLockProvider || !mapServices?.autoSwitchRegion || !gps) return;
   const inChina = !isOutOfChina(gps.latitude, gps.longitude);
   const preferredId = inChina ? mapServices.domesticProvider : mapServices.overseasProvider;
   const fallbackIds = inChina ? ['amap', 'tencent'] : ['esri', 'osm'];
@@ -758,6 +764,7 @@ async function initMap() {
       : null;
   startupSavedZoom = savedZoom;
   startupInitialFocusPending = false;
+  setMapLockProvider(Boolean(saved?.lockProvider));
   if (saved && Number.isFinite(savedLat) && Number.isFinite(savedLng)) {
     mapProvider = getProvider(saved.providerId);
     const savedLayer = saved.layer ?? saved.layerType;

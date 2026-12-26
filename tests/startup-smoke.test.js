@@ -245,6 +245,47 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   assert.equal(restoreDefaultLog[1].z, 11, 'default mode must apply MAP_DEFAULT_ZOOM=11 on startup photo focus');
   assert.equal(restoreDefaultLog[2].z, 14, 'restore mode without saved zoom falls back to Z14');
 
+  // 回归测试：「锁定底图」默认不勾选，勾选后切换国内外照片不再自动切换底图，且状态写入地图快照
+  vm.runInContext(
+    `
+    let switchedTo = [];
+    const origApplyProvider = applyProvider;
+    applyProvider = (id) => { switchedTo.push(id); };
+    mapProvider = { id: 'osm', crs: 'wgs84', minZoom: 3, maxZoom: 19 };
+    mapServices = {
+      autoSwitchRegion: true,
+      domesticProvider: 'amap',
+      overseasProvider: 'esri',
+      enabledProviders: ['esri', 'osm', 'amap'],
+      autoGcjCorrection: true,
+    };
+    MAP_PROVIDERS.splice(
+      0,
+      MAP_PROVIDERS.length,
+      { id: 'esri', name: 'Esri', crs: 'wgs84', minZoom: 3, maxZoom: 19 },
+      { id: 'osm', name: 'OSM', crs: 'wgs84', minZoom: 3, maxZoom: 19 },
+      { id: 'amap', name: 'Amap', crs: 'gcj02', minZoom: 3, maxZoom: 18 }
+    );
+
+    // 默认未锁定：切到中国境内坐标应触发自动切换至 amap
+    setMapLockProvider(false);
+    autoSwitchProviderForGps({ latitude: 31.23, longitude: 121.47 });
+
+    // 勾选锁定底图：切到中国境内与境外坐标均不得触发自动切换
+    setMapLockProvider(true);
+    autoSwitchProviderForGps({ latitude: 31.23, longitude: 121.47 });
+    autoSwitchProviderForGps({ latitude: 35.68, longitude: 139.76 });
+    const lockedSnap = getMapStateSnapshot();
+    setMapLockProvider(false);
+    applyProvider = origApplyProvider;
+    globalThis.__lockProviderTestResult = { switchedTo, lockedSnap };
+    `,
+    sandbox
+  );
+  const lockRes = vm.runInContext('globalThis.__lockProviderTestResult', sandbox);
+  assert.deepEqual(Array.from(lockRes.switchedTo), ['amap'], 'should only auto-switch when lockProvider is unchecked');
+  assert.equal(lockRes.lockedSnap.lockProvider, true, 'map state snapshot must persist lockProvider');
+
   // 回归测试：锁定高缩放比例（如 Z17）时多选很近的照片，不得被 MAP_PHOTO_ZOOM=14 误判为超出范围而强制解锁缩小
   vm.runInContext(
     `

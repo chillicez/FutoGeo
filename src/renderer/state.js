@@ -495,6 +495,7 @@ function cacheElements() {
     'leafletMap',
     'mapProviderSelect',
     'mapLockZoomCheck',
+    'mapLockProviderCheck',
     'layerStreetBtn',
     'layerSatelliteBtn',
     'mapSpotKicker',

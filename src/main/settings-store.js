@@ -503,13 +503,17 @@ function sanitizeMapState(payload) {
   if (longitude < -180 || longitude > 180) return null;
 
   const zoomRange = MAP_PROVIDER_ZOOM[providerId] || MAP_ZOOM_FALLBACK;
-  return {
+  const result = {
     providerId,
     layer,
     latitude: Number(latitude.toFixed(6)),
     longitude: Number(longitude.toFixed(6)),
     zoom: Math.max(zoomRange.minZoom, Math.min(zoomRange.maxZoom, Math.round(zoom))),
   };
+  if (payload.lockProvider !== undefined) {
+    result.lockProvider = Boolean(payload.lockProvider);
+  }
+  return result;
 }
 
 function createSettingsStore({ rootDir, runtime }) {

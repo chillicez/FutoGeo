@@ -576,11 +576,11 @@ function applyMapServices(next, { applyDefaultProvider = false } = {}) {
   mapServices = next || DEFAULT_MAP_SERVICES;
 
   const available = getAvailableProviders();
-  const desired = applyDefaultProvider
+  const desired = applyDefaultProvider && !mapLockProvider
     ? available.find((provider) => provider.id === mapServices.defaultProvider) || available[0]
     : available.find((provider) => provider.id === mapProvider.id) || available[0];
   mapProvider = desired;
-  if (applyDefaultProvider) {
+  if (applyDefaultProvider && !mapLockProvider) {
     mapLayerType = mapServices.defaultLayer === 'street' ? 'street' : 'satellite';
   }
 

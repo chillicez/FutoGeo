@@ -103,6 +103,7 @@ const groupColorByKey = new Map();
 const selectionMarkers = new Map();
 const CLUSTER_PIXEL_SIZE = 44;
 let mapLockZoom = false;
+let mapLockProvider = false;
 let pulseTimer = 0;
 /** 地图标题栏中央可点击的当前统一坐标（无选中或坐标不一致时为 null）。 */
 let headerTargetGps = null;

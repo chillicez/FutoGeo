@@ -126,6 +126,26 @@ test('Contract #1: sanitizeMapState accepts both canonical and legacy renderer s
   });
 
   assert.equal(sanitizeMapState({ providerId: 'osm', layer: 'street', zoom: 10 }), null);
+
+  // 含 lockProvider 字段时透传布尔值（重启记忆「锁定底图」状态）
+  const withLock = sanitizeMapState({
+    providerId: 'osm',
+    layer: 'street',
+    latitude: 35.681236,
+    longitude: 139.767125,
+    zoom: 14,
+    lockProvider: true,
+  });
+  assert.equal(withLock.lockProvider, true);
+  const withLockFalse = sanitizeMapState({
+    providerId: 'osm',
+    layer: 'street',
+    latitude: 35.681236,
+    longitude: 139.767125,
+    zoom: 14,
+    lockProvider: 0,
+  });
+  assert.equal(withLockFalse.lockProvider, false);
 });
 
 test('Contract #2 & #3: settings:save-all and settings:clear-cache IPC shapes & open-folder guard', async () => {

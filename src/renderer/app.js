@@ -202,6 +202,10 @@ function bindEvents() {
   els.mapLockZoomCheck?.addEventListener('change', () => {
     mapLockZoom = Boolean(els.mapLockZoomCheck.checked);
   });
+  els.mapLockProviderCheck?.addEventListener('change', () => {
+    setMapLockProvider(Boolean(els.mapLockProviderCheck.checked));
+    scheduleSaveMapState(0);
+  });
   els.mapCoordChip?.addEventListener('click', () => {
     if (!map || !hasValidGps(headerTargetGps)) return;
     userFocusedMap = true;
