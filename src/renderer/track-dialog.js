@@ -1081,10 +1081,16 @@ function selectPhotoInTrackMapPreview(photoIndex, { pulseMarker = true, scrollTh
         ? `${formatCoord(previewGps.latitude, 'N', 'S')}, ${formatCoord(previewGps.longitude, 'E', 'W')}（${previewInfo.label}）`
         : previewInfo?.label || '未匹配轨迹坐标';
 
-  if (els.previewImage) {
+  const altText = `${photo.title} — ${placeLabel}`;
+  if (typeof setPreviewImageSmooth === 'function') {
+    setPreviewImageSmooth(photo.src || FALLBACK_PREVIEW, altText);
+  } else if (els.previewImage) {
     delete els.previewImage.dataset.fallback;
     els.previewImage.src = photo.src || FALLBACK_PREVIEW;
-    els.previewImage.alt = `${photo.title} — ${placeLabel}`;
+    els.previewImage.alt = altText;
+  }
+  if (typeof schedulePreloadAdjacentPreviews === 'function') {
+    schedulePreloadAdjacentPreviews(photoIndex);
   }
   if (photo.needsFullPreview && photo.filePath && !photo._fetchingFullPreview && api?.getHighResPreview) {
     photo._fetchingFullPreview = true;
@@ -1099,8 +1105,12 @@ function selectPhotoInTrackMapPreview(photoIndex, { pulseMarker = true, scrollTh
         photo.needsFullPreview = false;
         const activePhoto = state.photos[state.selectedIndex];
         if (activePhoto && activePhoto.filePath === targetPath && els.previewImage) {
-          delete els.previewImage.dataset.fallback;
-          els.previewImage.src = res.previewUrl;
+          if (typeof setPreviewImageSmooth === 'function') {
+            setPreviewImageSmooth(res.previewUrl, els.previewImage.alt);
+          } else {
+            delete els.previewImage.dataset.fallback;
+            els.previewImage.src = res.previewUrl;
+          }
         }
       })
       .catch(() => {

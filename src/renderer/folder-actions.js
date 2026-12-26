@@ -293,6 +293,7 @@ async function handleProgressiveLoadComplete(payload) {
 
 function loadLocalFolder(result) {
   if (typeof setPreviewExpanded === 'function') setPreviewExpanded(false);
+  if (typeof clearPreviewPreloadCache === 'function') clearPreviewPreloadCache();
   draftCheckToken += 1;
   if (gpsDraftSaveTimer) {
     window.clearTimeout(gpsDraftSaveTimer);
@@ -358,6 +359,7 @@ function hasUnsavedGps() {
 /** 把界面切换到「没有打开文件夹」的空状态，并清空预览 / EXIF / 胶片条 / 地图 Marker。 */
 function setEmptyState() {
   if (typeof setPreviewExpanded === 'function') setPreviewExpanded(false);
+  if (typeof clearPreviewPreloadCache === 'function') clearPreviewPreloadCache();
   if (syncHistoryThrottleTimer) {
     window.clearTimeout(syncHistoryThrottleTimer);
     syncHistoryThrottleTimer = 0;

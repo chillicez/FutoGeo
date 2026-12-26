@@ -671,128 +671,138 @@
           <div class="settings-section">
             <div class="settings-section-head">
               <h3>默认服务商与图层</h3>
-              <p>决定启动时使用的底图与初始定位行为</p>
+              <p>决定启动时使用的底图、搜索反查与初始定位行为</p>
             </div>
-            <div class="settings-grid">
-              <label class="settings-field">
-                <span>默认底图</span>
-                <select id="setDefaultProvider"></select>
-              </label>
-              <label class="settings-field">
-                <span>默认图层</span>
-                <select id="setDefaultLayer">
-                  <option value="street">街道图</option>
-                  <option value="satellite">卫星图</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="settings-grid settings-search-row">
-              <label class="settings-field">
-                <span>默认搜索服务</span>
-                <select id="setDefaultSearchEngine">
-                  <option value="nominatim">OpenStreetMap（Nominatim）</option>
-                </select>
-              </label>
-              <label class="settings-field settings-local-search-field">
-                <span class="settings-inline-check">
-                  <input type="checkbox" id="setPreferLocalGazetteer" checked />
-                  <span>优先使用本地数据库（支持中、日、英语）</span>
-                </span>
-              </label>
-            </div>
-
-            <div class="settings-reverse-box">
-              <div class="settings-reverse-row">
-                <label class="settings-inline-check">
-                  <input type="checkbox" id="setReverseGeoEnabled" />
-                  <span><strong>开启坐标反查</strong>（在界面显示坐标对应的地理位置名称，不写入照片文件）</span>
-                </label>
-              </div>
-              <div class="settings-grid settings-reverse-sub" id="reverseGeoSubFields">
-                <label class="settings-field settings-local-search-field">
-                  <span class="settings-inline-check">
-                    <input type="checkbox" id="setReverseGeoUseLocal" checked />
-                    <span>启用本地反查数据库</span>
-                  </span>
+            <div class="settings-subgroup">
+              <div class="settings-grid">
+                <label class="settings-field">
+                  <span>默认底图</span>
+                  <select id="setDefaultProvider"></select>
                 </label>
                 <label class="settings-field">
-                  <span>返回语言</span>
-                  <select id="setReverseGeoLang">
-                    <option value="system">系统默认（不支持时默认英语）</option>
-                    <option value="zh">中文</option>
-                    <option value="en">English</option>
-                    <option value="ja">日本語</option>
+                  <span>默认图层</span>
+                  <select id="setDefaultLayer">
+                    <option value="street">街道图</option>
+                    <option value="satellite">卫星图</option>
                   </select>
                 </label>
               </div>
-              <div class="settings-reverse-row settings-reverse-tdt" id="reverseGeoTiandituNonZhRow" hidden>
-                <label class="settings-inline-check">
-                  <input type="checkbox" id="setReverseGeoUseTiandituNonZh" />
-                  <span>启用天地图反查返回中国的中文地名</span>
+            </div>
+
+            <div class="settings-subgroup">
+              <div class="settings-grid settings-search-row">
+                <label class="settings-field">
+                  <span>默认搜索服务</span>
+                  <select id="setDefaultSearchEngine">
+                    <option value="nominatim">OpenStreetMap（Nominatim）</option>
+                  </select>
+                </label>
+                <label class="settings-field settings-local-search-field">
+                  <span class="settings-inline-check">
+                    <input type="checkbox" id="setPreferLocalGazetteer" checked />
+                    <span>优先使用本地数据库（支持中、日、英语）</span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="settings-reverse-box">
+                <div class="settings-reverse-row">
+                  <label class="settings-inline-check">
+                    <input type="checkbox" id="setReverseGeoEnabled" />
+                    <span><strong>开启坐标反查</strong>（在界面显示坐标对应的地理位置名称，不写入照片文件）</span>
+                  </label>
+                </div>
+                <div class="settings-grid settings-reverse-sub" id="reverseGeoSubFields">
+                  <label class="settings-field settings-local-search-field">
+                    <span class="settings-inline-check">
+                      <input type="checkbox" id="setReverseGeoUseLocal" checked />
+                      <span>启用本地反查数据库</span>
+                    </span>
+                  </label>
+                  <label class="settings-field">
+                    <span>返回语言</span>
+                    <select id="setReverseGeoLang">
+                      <option value="system">系统默认（不支持时默认英语）</option>
+                      <option value="zh">中文</option>
+                      <option value="en">English</option>
+                      <option value="ja">日本語</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="settings-reverse-row settings-reverse-tdt" id="reverseGeoTiandituNonZhRow" hidden>
+                  <label class="settings-inline-check">
+                    <input type="checkbox" id="setReverseGeoUseTiandituNonZh" />
+                    <span>启用天地图反查返回中国的中文地名</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-subgroup">
+              <div class="settings-field settings-field-block settings-field-block-first">
+                <span>启动定位方式</span>
+                <div class="settings-radios" role="radiogroup" aria-label="启动定位方式">
+                  <label><input type="radio" name="startupLocation" value="restore" checked /> 恢复上次关闭时的位置</label>
+                  <label><input type="radio" name="startupLocation" value="ip" /> 自动 IP 定位</label>
+                  <label><input type="radio" name="startupLocation" value="timezone" /> 计算机时区内的固定城市</label>
+                </div>
+              </div>
+
+              <div class="settings-scale-block">
+                <label class="settings-field settings-field-single-row" for="setStartupScale">
+                  <span class="settings-field-label">初始地图比例</span>
+                  <select id="setStartupScale" class="settings-select-wide">
+                    <option value="restore">上次程序关闭时的比例</option>
+                    <option value="default">程序默认（约 5 km）</option>
+                    <option value="50">50 m（需底图支持）</option>
+                    <option value="100">100 m（需底图支持）</option>
+                    <option value="200">200 m（需底图支持）</option>
+                    <option value="500">500 m</option>
+                    <option value="1000">1 km</option>
+                    <option value="2000">2 km</option>
+                    <option value="5000">5 km</option>
+                    <option value="10000">10 km</option>
+                    <option value="20000">20 km</option>
+                    <option value="50000">50 km</option>
+                    <option value="100000">100 km</option>
+                    <option value="500000">500 km</option>
+                  </select>
+                </label>
+                <p class="settings-field-hint">若所选高分辨率超出底图支持范围，将自动按该底图的最大分辨率打开。</p>
+              </div>
+            </div>
+
+            <div class="settings-subgroup">
+              <label class="settings-toggle-row">
+                <span class="settings-toggle-text">
+                  <strong>自动切换国内外底图</strong>
+                  <small>选中中国境内照片时切到国内源，境外照片切到国际源</small>
+                </span>
+                <input type="checkbox" id="setAutoSwitchRegion" checked /><span class="settings-switch" aria-hidden="true"></span>
+              </label>
+
+              <div class="settings-grid" id="regionProviderFields">
+                <label class="settings-field">
+                  <span>国内默认底图</span>
+                  <select id="setDomesticProvider"></select>
+                </label>
+                <label class="settings-field">
+                  <span>国外默认底图</span>
+                  <select id="setOverseasProvider"></select>
                 </label>
               </div>
             </div>
 
-            <div class="settings-field settings-field-block">
-              <span>启动定位方式</span>
-              <div class="settings-radios" role="radiogroup" aria-label="启动定位方式">
-                <label><input type="radio" name="startupLocation" value="restore" checked /> 恢复上次关闭时的位置</label>
-                <label><input type="radio" name="startupLocation" value="ip" /> 自动 IP 定位</label>
-                <label><input type="radio" name="startupLocation" value="timezone" /> 计算机时区内的固定城市</label>
-              </div>
-            </div>
-
-            <div class="settings-grid">
-              <label class="settings-field">
-                <span>初始地图比例</span>
-                <select id="setStartupScale">
-                  <option value="restore">上次程序关闭时的比例</option>
-                  <option value="default">程序默认（约 5 km）</option>
-                  <option value="50">50 m（需底图支持）</option>
-                  <option value="100">100 m（需底图支持）</option>
-                  <option value="200">200 m（需底图支持）</option>
-                  <option value="500">500 m</option>
-                  <option value="1000">1 km</option>
-                  <option value="2000">2 km</option>
-                  <option value="5000">5 km</option>
-                  <option value="10000">10 km</option>
-                  <option value="20000">20 km</option>
-                  <option value="50000">50 km</option>
-                  <option value="100000">100 km</option>
-                  <option value="500000">500 km</option>
-                </select>
-                <small class="settings-field-hint">若所选高分辨率超出底图支持范围，将自动按该底图的最大分辨率打开</small>
+            <div class="settings-subgroup">
+              <label class="settings-toggle-row">
+                <span class="settings-toggle-text">
+                  <strong>自动坐标系纠偏</strong>
+                  <small>切换国内源时启用 WGS-84 ↔ GCJ-02 转换</small>
+                </span>
+                <input type="checkbox" id="setAutoGcj" checked /><span class="settings-switch" aria-hidden="true"></span>
               </label>
+              <div class="settings-badge" id="settingsCrsBadge">当前：国内源使用 GCJ-02 纠偏</div>
             </div>
-
-            <label class="settings-toggle-row">
-              <span class="settings-toggle-text">
-                <strong>自动切换国内外底图</strong>
-                <small>选中中国境内照片时切到国内源，境外照片切到国际源</small>
-              </span>
-              <input type="checkbox" id="setAutoSwitchRegion" checked /><span class="settings-switch" aria-hidden="true"></span>
-            </label>
-
-            <div class="settings-grid" id="regionProviderFields">
-              <label class="settings-field">
-                <span>国内默认底图</span>
-                <select id="setDomesticProvider"></select>
-              </label>
-              <label class="settings-field">
-                <span>国外默认底图</span>
-                <select id="setOverseasProvider"></select>
-              </label>
-            </div>
-
-            <label class="settings-toggle-row">
-              <span class="settings-toggle-text">
-                <strong>自动坐标系纠偏</strong>
-                <small>切换国内源时启用 WGS-84 ↔ GCJ-02 转换</small>
-              </span>
-              <input type="checkbox" id="setAutoGcj" checked /><span class="settings-switch" aria-hidden="true"></span>
-            </label>
-            <div class="settings-badge" id="settingsCrsBadge">当前：国内源使用 GCJ-02 纠偏</div>
           </div>
 
           <!-- 区块 2：内置免费底图 -->

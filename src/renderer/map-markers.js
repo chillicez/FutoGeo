@@ -431,7 +431,8 @@ function focusMapOnSelection(selectedGps, primaryPhotoGps) {
     setMapLockZoom(false, { toast: '所选照片范围超出当前比例，已自动解除比例锁定' });
   }
 
-  const reduced = prefersReducedMotion();
+  const reduced =
+    prefersReducedMotion() || (typeof isPreviewExpanded === 'function' && isPreviewExpanded());
   if (extremeSpan) {
     const center = bounds.getCenter();
     if (reduced) map.setView(center, mapProvider.minZoom, { animate: false });
@@ -527,7 +528,7 @@ function focusMapOnGps(gps, variant = 'normal', { showMarker = true } = {}) {
     : Math.min(mapProvider.maxZoom, MAP_PHOTO_ZOOM);
   const sameSpot = map.getCenter().distanceTo(latlng) < 2 && Math.abs(map.getZoom() - targetZoom) < 0.01;
   if (sameSpot) return;
-  if (prefersReducedMotion()) {
+  if (prefersReducedMotion() || (typeof isPreviewExpanded === 'function' && isPreviewExpanded())) {
     map.setView(latlng, targetZoom, { animate: false });
   } else {
     map.flyTo(latlng, targetZoom, { duration: 0.85, easeLinearity: 0.25 });

@@ -1,8 +1,123 @@
 'use strict';
 
 /* --------------------------------------------------------------------------
-   选中状态与各区域渲染
+   选中状态与各区域渲染（含预解码零闪烁预览图切换与相邻照片预热）
    -------------------------------------------------------------------------- */
+
+const PREVIEW_PRELOAD_CACHE_LIMIT = 8;
+const previewPreloadCache = new Map(); // src -> { img, readyPromise }
+let previewSwapToken = 0;
+let previewNeighborTimer = 0;
+
+function clearPreviewPreloadCache() {
+  previewSwapToken += 1;
+  if (previewNeighborTimer) {
+    window.clearTimeout(previewNeighborTimer);
+    previewNeighborTimer = 0;
+  }
+  previewPreloadCache.clear();
+}
+
+function preloadSinglePreviewUrl(src) {
+  if (!src || typeof Image !== 'function' || src === FALLBACK_PREVIEW) return null;
+  if (previewPreloadCache.has(src)) {
+    const existing = previewPreloadCache.get(src);
+    previewPreloadCache.delete(src);
+    previewPreloadCache.set(src, existing);
+    return existing;
+  }
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = src;
+  const readyPromise = (
+    typeof img.decode === 'function'
+      ? img.decode()
+      : new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+        })
+  ).then(
+    () => true,
+    () => false
+  );
+  const entry = { img, readyPromise };
+  previewPreloadCache.set(src, entry);
+  while (previewPreloadCache.size > PREVIEW_PRELOAD_CACHE_LIMIT) {
+    const oldestKey = previewPreloadCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    previewPreloadCache.delete(oldestKey);
+  }
+  return entry;
+}
+
+function schedulePreloadAdjacentPreviews(centerIndex) {
+  if (typeof Image !== 'function' || state.photos.length <= 1) return;
+  if (previewNeighborTimer) window.clearTimeout(previewNeighborTimer);
+  previewNeighborTimer = window.setTimeout(() => {
+    previewNeighborTimer = 0;
+    const total = state.photos.length;
+    if (total <= 1) return;
+    const inTrackPreview = typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive();
+    const neighborIndices = [];
+    if (inTrackPreview && Array.isArray(trackMatchState?.participantOrderedIndices)) {
+      const list = trackMatchState.participantOrderedIndices;
+      const pos = list.indexOf(centerIndex);
+      if (pos !== -1 && list.length > 1) {
+        neighborIndices.push(list[(pos + 1) % list.length], list[(pos - 1 + list.length) % list.length]);
+      }
+    } else {
+      neighborIndices.push((centerIndex + 1) % total, (centerIndex - 1 + total) % total);
+    }
+    for (const idx of neighborIndices) {
+      const p = state.photos[idx];
+      if (p?.src && p.src !== FALLBACK_PREVIEW) {
+        preloadSinglePreviewUrl(p.src);
+      }
+    }
+  }, 24);
+}
+
+/**
+ * 后台预解码后再原子替换 #previewImage.src：
+ * 解码完成前保持上一张照片稳定显示（不清空纹路、不塌陷宽高、不做半透明背景闪烁），
+ * 彻底消除大图放大浏览与常规切换时的白屏/灰底闪烁。
+ */
+function setPreviewImageSmooth(targetSrc, altText = '') {
+  if (!els.previewImage) return;
+  const src = targetSrc || FALLBACK_PREVIEW;
+  els.previewImage.alt = altText;
+
+  if (els.previewImage.getAttribute('src') === src && els.previewImage.dataset.fallback !== '1') {
+    previewSwapToken += 1;
+    return;
+  }
+
+  if (typeof Image !== 'function' || src === FALLBACK_PREVIEW) {
+    previewSwapToken += 1;
+    delete els.previewImage.dataset.fallback;
+    els.previewImage.src = src;
+    return;
+  }
+
+  const token = ++previewSwapToken;
+  const entry = preloadSinglePreviewUrl(src);
+  if (!entry || (entry.img.complete && entry.img.naturalWidth > 0)) {
+    delete els.previewImage.dataset.fallback;
+    els.previewImage.src = src;
+    return;
+  }
+
+  void entry.readyPromise.then((ok) => {
+    if (token !== previewSwapToken || !els.previewImage) return;
+    if (ok) {
+      delete els.previewImage.dataset.fallback;
+      els.previewImage.src = src;
+    } else {
+      els.previewImage.dataset.fallback = '1';
+      els.previewImage.src = FALLBACK_PREVIEW;
+    }
+  });
+}
 
 function updateActionState() {
   const tempCount = state.photos.filter((photo) => hasValidGps(photo?.tempGps)).length;
@@ -560,16 +675,16 @@ function updateMap(photo, { focusMap = true } = {}) {
   }
 }
 
-function updateSelection({ animatePreview = false, scrollThumb = false, focusMap = true } = {}) {
+function updateSelection({ scrollThumb = false, focusMap = true } = {}) {
   const photo = state.photos[state.selectedIndex];
   if (!photo) return;
 
   const total = state.photos.length;
   const placeLabel = formatPreviewLocationText(photo);
+  const altText = `${photo.title}${placeLabel ? ` — ${placeLabel}` : ''}`;
 
-  delete els.previewImage.dataset.fallback;
-  els.previewImage.src = photo.src || FALLBACK_PREVIEW;
-  els.previewImage.alt = `${photo.title}${placeLabel ? ` — ${placeLabel}` : ''}`;
+  setPreviewImageSmooth(photo.src || FALLBACK_PREVIEW, altText);
+  schedulePreloadAdjacentPreviews(state.selectedIndex);
 
   // 视口优先调度：若当前点选照片仍在后台排队，立即 P0 插队提取元数据与高清预览。
   if (folderProgressiveLoading && photo.loadStatus === 'loading' && folderLoadSessionId && api?.prioritizeFolderLoad) {
@@ -578,7 +693,7 @@ function updateSelection({ animatePreview = false, scrollThumb = false, focusMap
       activeIndex: state.selectedIndex,
     });
   } else if (photo.needsFullPreview && photo.filePath && !photo._fetchingFullPreview && api?.getHighResPreview) {
-    // 两级渐进：当前点选的 RAW 仅加载了轻量缩略图时，后台按需提取高清 PreviewImage 无缝替换。
+    // 两级渐进：当前点选的 RAW 仅加载了轻量缩略图时，后台按需提取高清 PreviewImage 预解码后无缝替换。
     photo._fetchingFullPreview = true;
     const targetPath = photo.filePath;
     void api
@@ -591,23 +706,12 @@ function updateSelection({ animatePreview = false, scrollThumb = false, focusMap
         photo.needsFullPreview = false;
         const activePhoto = state.photos[state.selectedIndex];
         if (activePhoto && activePhoto.filePath === targetPath && els.previewImage) {
-          delete els.previewImage.dataset.fallback;
-          els.previewImage.src = res.previewUrl;
+          setPreviewImageSmooth(res.previewUrl, els.previewImage.alt);
         }
       })
       .catch(() => {
         photo._fetchingFullPreview = false;
       });
-  }
-
-  if (animatePreview && !prefersReducedMotion()) {
-    els.previewImage.animate(
-      [
-        { opacity: 0.35, transform: 'scale(0.985)' },
-        { opacity: 1, transform: 'scale(1)' },
-      ],
-      { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
-    );
   }
 
   els.previewCounter.textContent = `${formatIndex(state.selectedIndex)} / ${String(total).padStart(2, '0')}`;

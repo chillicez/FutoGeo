@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
 
-test('all renderer scripts declared in index.html load cleanly in order without hoisting/TDZ errors', () => {
+test('all renderer scripts declared in index.html load cleanly in order without hoisting/TDZ errors', async () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const scripts = [...html.matchAll(/<script\s+src="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(scripts.length >= 10, 'expected modular renderer scripts in index.html');
@@ -222,4 +222,44 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   );
   assert.equal(vm.runInContext('mapLockZoom', sandbox), true, 'lock zoom must remain active for nearby photos at Z17');
   assert.equal(vm.runInContext('lastFlyZoom', sandbox), 17, 'must stay at locked Z17 instead of zooming out to Z14');
+
+  // 回归测试：setPreviewImageSmooth 后台预解码完成前保持旧图不清空，且快速切回旧图时取消在途解码防串帧
+  await vm.runInContext(
+    `(async () => {
+      let currentAttrSrc = 'file:///a.jpg';
+      els.previewImage = {
+        alt: '',
+        dataset: {},
+        getAttribute: (k) => (k === 'src' ? currentAttrSrc : ''),
+        set src(v) { currentAttrSrc = v; },
+        get src() { return currentAttrSrc; },
+      };
+      let resolveB = null;
+      window.Image = function () {
+        this.complete = false;
+        this.naturalWidth = 0;
+        this.decode = () => new Promise((res) => { resolveB = () => { this.complete = true; this.naturalWidth = 800; res(); }; });
+      };
+      globalThis.Image = window.Image;
+
+      // 切到 b.jpg（尚未解码完成）：此时屏幕必须继续保持 a.jpg，不得闪白或置空
+      setPreviewImageSmooth('file:///b.jpg', 'B');
+      if (els.previewImage.src !== 'file:///a.jpg') throw new Error('must keep previous image until decode finishes');
+
+      // 在 b.jpg 解码完成前用户又切回 a.jpg：后续 b.jpg 解码完成也不得覆盖回 b.jpg
+      setPreviewImageSmooth('file:///a.jpg', 'A');
+      resolveB();
+      await Promise.resolve();
+      await Promise.resolve();
+      if (els.previewImage.src !== 'file:///a.jpg') throw new Error('stale decode must not overwrite reverted image');
+
+      // 再次切到已解码缓存的 b.jpg：命中 complete 缓存同步瞬切
+      setPreviewImageSmooth('file:///b.jpg', 'B');
+      if (els.previewImage.src !== 'file:///b.jpg') throw new Error('cached decoded image should swap immediately');
+
+      delete window.Image;
+      delete globalThis.Image;
+    })()`,
+    sandbox
+  );
 });

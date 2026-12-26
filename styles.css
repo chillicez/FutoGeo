@@ -3966,7 +3966,7 @@ body.is-resizing-filmstrip * {
 
 .settings-section {
   padding: 18px 0;
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid #cfd8e3;
 }
 
 .settings-section:last-child {
@@ -4508,11 +4508,52 @@ body:not(.is-empty) .preview-panel:not(.is-expanded) #previewImage {
   white-space: nowrap;
 }
 
+.settings-subgroup + .settings-subgroup {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #dfe6ef;
+}
+
+.settings-subgroup .settings-search-row {
+  margin-top: 0;
+}
+
+.settings-subgroup > .settings-toggle-row:first-child {
+  padding-top: 0;
+}
+
+.settings-field-block-first {
+  margin-top: 0;
+}
+
+.settings-scale-block {
+  margin-top: 12px;
+}
+
+.settings-field-single-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  flex-wrap: nowrap;
+}
+
+.settings-field-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.settings-field select.settings-select-wide {
+  flex: 0 1 300px;
+  width: 300px;
+  max-width: 100%;
+}
+
 .settings-field-hint {
   display: block;
-  margin-top: 4px;
-  font-size: 11px;
-  line-height: 1.45;
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
   color: #64748b;
 }
 
