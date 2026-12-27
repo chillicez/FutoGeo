@@ -681,3 +681,122 @@ test('Contract #7: track preview freezes native menus, blocks import during prog
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Contract #8: ExifTool 13.x version check and outdated two-step confirmation flow', async () => {
+  const openedUrls = [];
+  let quitCalls = 0;
+  let dialogResponses = [];
+  const dialogTitles = [];
+  const mockElectron = {
+    app: {
+      getPath: () => os.tmpdir(),
+      setPath: () => {},
+      isPackaged: false,
+      quit: () => { quitCalls += 1; },
+    },
+    Menu: { getApplicationMenu: () => null },
+    dialog: {
+      showMessageBox: async (_win, opts) => {
+        dialogTitles.push(opts?.title || '');
+        const response = dialogResponses.length > 0 ? dialogResponses.shift() : 0;
+        return { response };
+      },
+      showOpenDialog: async () => ({ canceled: true }),
+    },
+    shell: {
+      openExternal: async (url) => { openedUrls.push(url); },
+    },
+    session: { defaultSession: { setProxy: () => Promise.resolve() } },
+  };
+
+  const { parseExifToolVersion, isExifToolVersionSupported } = requireWithMockElectron(
+    '../src/main/settings-store',
+    mockElectron
+  );
+  assert.deepEqual(parseExifToolVersion('13.69\r\n'), { raw: '13.69', major: 13, minor: 69 });
+  assert.equal(isExifToolVersionSupported('13.00'), true);
+  assert.equal(isExifToolVersionSupported('13.69'), true);
+  assert.equal(isExifToolVersionSupported('14.01'), true);
+  assert.equal(isExifToolVersionSupported('12.76'), false);
+  assert.equal(isExifToolVersionSupported(''), false);
+
+  const { registerAllIpcHandlers } = requireWithMockElectron('../src/main/ipc-handlers', mockElectron);
+  const runtime = {
+    mainWindow: { isDestroyed: () => false },
+    layoutLocked: false,
+    currentFolderPath: '',
+  };
+  let mockStatus = {
+    ok: true,
+    path: 'C:/FutoGeo/bin/exiftool.exe',
+    binDir: 'C:/FutoGeo/bin',
+    missing: '',
+    version: '13.69',
+    versionMajor: 13,
+    versionSupported: true,
+    versionOutdated: false,
+    fingerprint: 'fp-1369',
+  };
+  const handlers = new Map();
+  registerAllIpcHandlers(
+    { handle: (ch, fn) => handlers.set(ch, fn), on: () => {} },
+    {
+      runtime,
+      settingsStore: {
+        getExifToolStatusAsync: async () => mockStatus,
+        getExifToolStatus: () => mockStatus,
+        getBinExifToolInfo: () => mockStatus,
+      },
+      exiftool: {},
+      previewCache: {},
+      gpsWriter: { isPathInsideCurrentFolder: () => false },
+      folderLoader: {},
+      netServices: {},
+      explorerService: { isNetworkTargetPath: () => false },
+      gazetteerService: { warmUp: () => {} },
+      menuWindow: { syncFolderMenu: () => {}, syncSaveGpsMenu: () => {} },
+    }
+  );
+
+  const confirmOutdated = handlers.get('exiftool:confirm-outdated');
+
+  // 1. 13.69 正常放行，不弹窗
+  const okRes = await confirmOutdated();
+  assert.deepEqual(okRes, { action: 'ok', proceed: true });
+  assert.equal(dialogTitles.length, 0);
+
+  // 2. 12.76：点击「打开官方下载页」-> 打开官网链接并中止当前操作
+  mockStatus = {
+    ...mockStatus,
+    version: '12.76',
+    versionMajor: 12,
+    versionSupported: false,
+    versionOutdated: true,
+    fingerprint: 'fp-1276',
+  };
+  dialogResponses = [1];
+  const dlRes = await confirmOutdated();
+  assert.deepEqual(dlRes, { action: 'download', proceed: false });
+  assert.equal(openedUrls.length, 1);
+  assert.match(openedUrls[0], /^https:\/\/exiftool\.org/);
+
+  // 3. 12.76：第一次选「否」(0)，第二次选「退出程序」(1) -> 调用 app.quit()
+  dialogTitles.length = 0;
+  dialogResponses = [0, 1];
+  const quitRes = await confirmOutdated();
+  assert.deepEqual(quitRes, { action: 'quit', proceed: false });
+  assert.equal(dialogTitles.length, 2);
+  assert.equal(quitCalls, 1);
+
+  // 4. 12.76：第一次选「否」(0)，第二次选「继续」(0) -> 放行并记忆本次会话不再重复弹窗
+  dialogTitles.length = 0;
+  dialogResponses = [0, 0];
+  const contRes = await confirmOutdated();
+  assert.deepEqual(contRes, { action: 'continue', proceed: true });
+  assert.equal(dialogTitles.length, 2);
+
+  dialogTitles.length = 0;
+  const cachedRes = await confirmOutdated();
+  assert.deepEqual(cachedRes, { action: 'continue', proceed: true });
+  assert.equal(dialogTitles.length, 0, 'should not re-prompt after user chose continue for same binary');
+});

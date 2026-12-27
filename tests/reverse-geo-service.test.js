@@ -330,3 +330,42 @@ test('isRoughlyInJapan excludes Korea/China and hasLatinOnlySegment ignores non-
   assert.equal(hasLatinOnlySegment('法国 · Île-de-France · 巴黎'), false);
   assert.equal(hasLatinOnlySegment('日本 · 东京都 · 千代田区'), false);
 });
+
+test('reverse-geo-service dropIfRateLimited skips remote queueing during rate-limit window', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'futogeo-rev-drop-'));
+  try {
+    let fetchCalls = 0;
+    const settings = {
+      mapServices: {
+        tianditu: { enabled: false, token: '' },
+        reverseGeocode: { enabled: true, useLocalDb: false, language: 'zh', useTiandituForNonZh: false },
+      },
+    };
+    const svc = createReverseGeoService({
+      dataDir: DATA_DIR,
+      getSettings: () => settings,
+      getUserDataDir: () => tmpDir,
+      getSystemLocale: () => 'zh-CN',
+      fetchJsonWithTimeout: async () => {
+        fetchCalls += 1;
+        return { address: { country: '法国', city: '巴黎' } };
+      },
+      remoteMinIntervalMs: 2000,
+    });
+
+    // 第一次远程请求正常通过
+    const first = await svc.reverseGeocode(48.8566, 2.3522, { allowRemote: true, dropIfRateLimited: true });
+    assert.equal(first.ok, true);
+    assert.match(first.display, /巴黎/);
+    assert.equal(fetchCalls, 1);
+
+    // 2 秒限速窗口内，携带 dropIfRateLimited: true 的悬停查询应立即返回 rateLimited 且不发远程请求
+    const skipped = await svc.reverseGeocode(51.5074, -0.1278, { allowRemote: true, dropIfRateLimited: true });
+    assert.equal(skipped.ok, true);
+    assert.equal(skipped.display, '');
+    assert.equal(skipped.rateLimited, true);
+    assert.equal(fetchCalls, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

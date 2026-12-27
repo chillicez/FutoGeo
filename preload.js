@@ -111,7 +111,12 @@ contextBridge.exposeInMainWorld('futoGeo', {
 
   /** 反查指定 WGS-84 坐标的地理位置名称（本地离线库 -> 天地图 -> OSM，仅用于界面显示）。 */
   reverseGeocode: (latitude, longitude, options = {}) =>
-    ipcRenderer.invoke('geo:reverse-geocode', { latitude, longitude, allowRemote: options?.allowRemote !== false }),
+    ipcRenderer.invoke('geo:reverse-geocode', {
+      latitude,
+      longitude,
+      allowRemote: options?.allowRemote !== false,
+      dropIfRateLimited: Boolean(options?.dropIfRateLimited),
+    }),
 
   /** 批量反查坐标列表（优先返回本地离线库与缓存命中项，未命中项标记 pending 供后台 2 秒/次异步拉取）。 */
   reverseGeocodeBatch: (points, options = {}) =>
@@ -177,6 +182,9 @@ contextBridge.exposeInMainWorld('futoGeo', {
 
   /** 提示未设置 ExifTool 并提供官方下载链接。 */
   confirmExifToolSetup: () => ipcRenderer.invoke('exiftool:confirm-setup'),
+
+  /** 提示 ExifTool 版本低于 13.x：提供官方更新链接，选否则二次确认继续或退出程序。 */
+  confirmExifToolOutdated: () => ipcRenderer.invoke('exiftool:confirm-outdated'),
 
   /** 选择默认打开的照片文件夹。 */
   chooseFolder: () => ipcRenderer.invoke('settings:choose-folder'),

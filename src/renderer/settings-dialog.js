@@ -36,9 +36,11 @@ function fillGeneralSettingsForm(source = generalSettings) {
       api.getExifToolStatus()
         .then((status) => {
           if (!els.exifToolStatus) return;
-          els.exifToolStatus.textContent = status?.ok
-            ? `已就绪 · ${status.path}`
-            : `缺失：${status?.missing || 'exiftool.exe / exiftool_files'}`;
+          els.exifToolStatus.textContent = !status?.ok
+            ? `缺失：${status?.missing || 'exiftool.exe / exiftool_files'}`
+            : status.versionOutdated
+              ? `版本过旧（${status.version ? `v${status.version}` : '未知版本'}，需 13.x 及以上）· ${status.path}`
+              : `已就绪${status.version ? `（v${status.version}）` : ''} · ${status.path}`;
         })
         .catch(() => {});
     } else {
@@ -132,8 +134,8 @@ async function openExifToolDownload(event) {
   }
 }
 
-/** 读取 EXIF / 写入 GPS 前检查 bin 目录 ExifTool；缺失时弹窗指引放入 bin 目录并给出下载链接。 */
-async function ensureExifToolReady() {
+/** 读取 EXIF / 写入 GPS 前检查 bin 目录 ExifTool 及版本（要求 13.x+）；缺失或过旧时弹窗指引。 */
+async function ensureExifToolReady({ allowMissing = false } = {}) {
   if (!api?.getExifToolStatus) return true;
   let status = null;
   try {
@@ -141,15 +143,29 @@ async function ensureExifToolReady() {
   } catch {
     return true;
   }
-  if (status?.ok !== false) return true;
-
-  try {
-    await api.confirmExifToolSetup?.();
-  } catch {
-    // 忽略。
+  if (status?.ok === false) {
+    if (allowMissing) return false;
+    try {
+      await api.confirmExifToolSetup?.();
+    } catch {
+      // 忽略。
+    }
+    showToast('bin 目录缺少可用的 ExifTool，请补充后重试', 'warning', 3400);
+    return false;
   }
-  showToast('bin 目录缺少可用的 ExifTool，请补充后重试', 'warning', 3400);
-  return false;
+  if (status?.versionOutdated && api?.confirmExifToolOutdated) {
+    try {
+      const res = await api.confirmExifToolOutdated();
+      if (res?.proceed) return true;
+      if (res?.action === 'download') {
+        showToast('已打开 ExifTool 官方下载页，请更新至 13.x 及以上版本后重试', 'info', 4000);
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 function updateSettingsBadge(source = mapServices || DEFAULT_MAP_SERVICES) {

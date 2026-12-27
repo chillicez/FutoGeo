@@ -122,6 +122,33 @@ function requestReverseGeocodeOnce(lat, lon, onResolved) {
   return '';
 }
 
+/**
+ * 胶片条悬浮窗专用坐标反查：
+ * - 本地/缓存模式（allowRemote: false）：立即命中离线库与持久化缓存，零网络排队；
+ * - 远程模式（allowRemote: true）：携带 dropIfRateLimited: true，触发 2 秒限速时直接跳过不入队。
+ */
+function requestHoverReverseGeocode(lat, lon, { allowRemote = false, onResolved = null } = {}) {
+  if (!isReverseGeocodeEnabled() || !api?.reverseGeocode) return '';
+  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return '';
+  const cached = getCachedReversePlace(lat, lon);
+  if (cached) return cached;
+  const targetKey = makeRendererReverseKey(lat, lon);
+  void api
+    .reverseGeocode(Number(lat), Number(lon), {
+      allowRemote: Boolean(allowRemote),
+      dropIfRateLimited: Boolean(allowRemote),
+    })
+    .then((res) => {
+      if (!isReverseGeocodeEnabled() || makeRendererReverseKey(lat, lon) !== targetKey) return;
+      if (res?.ok && res.display) {
+        putRendererReverseCache(lat, lon, res.display);
+        if (typeof onResolved === 'function') onResolved(res.display, res);
+      }
+    })
+    .catch(() => {});
+  return '';
+}
+
 function cancelTrackDialogReverseLookup() {
   trackReverseSessionToken += 1;
   trackRemoteSubscriber = null;

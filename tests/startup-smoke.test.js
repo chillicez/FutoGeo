@@ -320,6 +320,64 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   assert.equal(savedMarkers[0].variant, 'normal', 'saved GPS marker must be solid (normal variant)');
   assert.equal(savedMarkers[0].gps.latitude, 31.2304);
 
+  // 回归测试：胶片条缩略图悬停信息悬浮窗（未加载完成不触发、时间回退、GPS/海拔/反查地名、防遮挡定位）
+  vm.runInContext(
+    `
+    mapServices = { reverseGeocode: { enabled: true, useLocalDb: true, language: 'zh', useTiandituForNonZh: false } };
+    putRendererReverseCache(35.6812, 139.7671, '日本 · 东京都 · 千代田区');
+    const loadingPhoto = { fileName: 'A.NEF', loadStatus: 'loading', takenAt: '—', fileTimeMs: 1700000000000, gps: null, tempGps: null };
+    const readyNoTaken = { fileName: 'B.JPG', loadStatus: 'ready', takenAt: '—', fileTimeMs: Date.UTC(2026, 11, 20, 8, 30, 0), gps: null, tempGps: null };
+    const readyWithGps = {
+      fileName: 'C.NEF',
+      loadStatus: 'ready',
+      takenAt: '2026-12-21 09:15:00',
+      fileTimeMs: 0,
+      gps: { latitude: 35.6812, longitude: 139.7671, altitude: 42.3 },
+      tempGps: null,
+    };
+
+    els.filmstripContextMenu = { hidden: true };
+    const canLoading = canShowFilmstripHoverTip(loadingPhoto);
+    const canReady = canShowFilmstripHoverTip(readyWithGps);
+    const dataNoTaken = buildFilmstripHoverTipData(readyNoTaken);
+    const dataWithGps = buildFilmstripHoverTipData(readyWithGps);
+
+    window.innerWidth = 1280;
+    window.innerHeight = 720;
+    const fakeTip = {
+      style: {},
+      getBoundingClientRect: () => ({ width: 260, height: 70 }),
+    };
+    // 场景 1：底部横向胶片条缩略图（top=580）-> 应放在缩略图上方（top = 580 - 8 - 70 = 502），不遮挡图片
+    positionFilmstripHoverTip(fakeTip, {
+      getBoundingClientRect: () => ({ left: 400, right: 550, top: 580, bottom: 700, width: 150, height: 120 }),
+    });
+    const posAbove = { left: fakeTip.style.left, top: fakeTip.style.top };
+
+    // 场景 2：展开网格首行贴近顶部（top=40, bottom=160）-> 上方不够放，应自动翻转到下方（top = 160 + 8 = 168）
+    positionFilmstripHoverTip(fakeTip, {
+      getBoundingClientRect: () => ({ left: 20, right: 170, top: 40, bottom: 160, width: 150, height: 120 }),
+    });
+    const posBelow = { left: fakeTip.style.left, top: fakeTip.style.top };
+
+    globalThis.__hoverTipTest = { canLoading, canReady, dataNoTaken, dataWithGps, posAbove, posBelow };
+    `,
+    sandbox
+  );
+  const ht = vm.runInContext('globalThis.__hoverTipTest', sandbox);
+  assert.equal(ht.canLoading, false, 'loading photos must not trigger hover tooltip');
+  assert.equal(ht.canReady, true);
+  assert.equal(ht.dataNoTaken.timeLabel, '创建时间');
+  assert.notEqual(ht.dataNoTaken.timeText, '—');
+  assert.equal(ht.dataNoTaken.gps, null);
+  assert.equal(ht.dataWithGps.timeLabel, '拍摄时间');
+  assert.equal(ht.dataWithGps.timeText, '2026-12-21 09:15:00');
+  assert.match(ht.dataWithGps.coordText, /35\.68120° N.*海拔 42\.3 m/);
+  assert.equal(ht.dataWithGps.place, '日本 · 东京都 · 千代田区');
+  assert.equal(ht.posAbove.top, '502px', 'bottom filmstrip tooltip should open above thumb without overlapping');
+  assert.equal(ht.posBelow.top, '168px', 'top-edge grid thumb tooltip should flip below thumb without overlapping');
+  assert.equal(ht.posBelow.left, '10px', 'left-edge tooltip should clamp cleanly within viewport margin');
+
   // 回归测试：锁定高缩放比例（如 Z17）时多选很近的照片，不得被 MAP_PHOTO_ZOOM=14 误判为超出范围而强制解锁缩小
   vm.runInContext(
     `

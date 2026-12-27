@@ -273,6 +273,7 @@ function setPreviewExpanded(expanded) {
     if (typeof hideFilmstripContextMenu === 'function') hideFilmstripContextMenu();
     if (typeof hideExplorerContextMenu === 'function') hideExplorerContextMenu();
     if (typeof hideSearchDropdown === 'function') hideSearchDropdown();
+    if (typeof hideFilmstripHoverTip === 'function') hideFilmstripHoverTip();
     if (els.stripFailPopover) els.stripFailPopover.hidden = true;
     if (document.activeElement && !els.previewPanel?.contains(document.activeElement)) {
       document.activeElement.blur?.();
@@ -313,6 +314,7 @@ function setFilmstripExpanded(expanded) {
   }
   const next = Boolean(expanded) && state.photos.length > 0;
   if (filmstripExpanded === next) return;
+  if (typeof hideFilmstripHoverTip === 'function') hideFilmstripHoverTip();
   if (next && els.filmstrip) {
     // 展开前记录当前胶片条缩略图的实际尺寸，确保虚拟网格与收起时占位大小一致。
     const metrics = getVirtualThumbMetrics();

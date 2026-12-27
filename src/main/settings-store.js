@@ -1,6 +1,7 @@
 'use strict';
 
 const { app, screen, session, safeStorage } = require('electron');
+const { execFile } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
@@ -22,6 +23,26 @@ const FALLBACK_KEY_FILE = '.futogeo-fallback.key';
 const SECRET_DPAPI_PREFIX = 'enc:dpapi:';
 const SECRET_AES_PREFIX = 'enc:aes:';
 const SECRET_AES_V2_MARKER = 'v2:';
+const EXIFTOOL_MIN_MAJOR = 13;
+
+function parseExifToolVersion(rawOutput) {
+  const text = typeof rawOutput === 'string' ? rawOutput.trim() : '';
+  if (!text) return null;
+  const match = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(text);
+  if (!match) return null;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  if (!Number.isFinite(major) || !Number.isFinite(minor)) return null;
+  return { raw: match[0], major, minor };
+}
+
+function isExifToolVersionSupported(versionOrOutput, minMajor = EXIFTOOL_MIN_MAJOR) {
+  const parsed =
+    versionOrOutput && typeof versionOrOutput === 'object'
+      ? versionOrOutput
+      : parseExifToolVersion(versionOrOutput);
+  return Boolean(parsed && Number.isFinite(parsed.major) && parsed.major >= minMajor);
+}
 
 const fallbackKeyCache = new Map();
 
@@ -717,6 +738,43 @@ function createSettingsStore({ rootDir, runtime }) {
     };
   }
 
+  let exifToolVersionCache = { key: '', version: '', versionMajor: null };
+
+  async function detectExifToolVersionAsync(exePath) {
+    if (!exePath) return { key: '', version: '', versionMajor: null };
+    let key = exePath;
+    try {
+      const stat = await fs.stat(exePath);
+      key = `${exePath}|${stat.size}|${Math.trunc(stat.mtimeMs)}`;
+    } catch {
+      return { key: '', version: '', versionMajor: null };
+    }
+    if (exifToolVersionCache.key === key) {
+      return exifToolVersionCache;
+    }
+    const result = await new Promise((resolve) => {
+      execFile(
+        exePath,
+        ['-ver'],
+        { timeout: 5000, windowsHide: true, encoding: 'utf8' },
+        (error, stdout) => {
+          if (error) {
+            resolve({ key, version: '', versionMajor: null });
+            return;
+          }
+          const parsed = parseExifToolVersion(stdout);
+          resolve({
+            key,
+            version: parsed ? parsed.raw : '',
+            versionMajor: parsed ? parsed.major : null,
+          });
+        }
+      );
+    });
+    exifToolVersionCache = result;
+    return result;
+  }
+
   function getExifToolStatus() {
     const info = getBinExifToolInfo();
     return {
@@ -724,6 +782,39 @@ function createSettingsStore({ rootDir, runtime }) {
       path: info.path,
       binDir: info.binDir,
       missing: info.missing,
+    };
+  }
+
+  async function getExifToolStatusAsync() {
+    const info = getBinExifToolInfo();
+    if (!info.ok) {
+      return {
+        ok: false,
+        path: info.path,
+        binDir: info.binDir,
+        missing: info.missing,
+        version: '',
+        versionMajor: null,
+        versionSupported: false,
+        versionOutdated: false,
+        fingerprint: '',
+      };
+    }
+    const ver = await detectExifToolVersionAsync(info.path);
+    const versionSupported = isExifToolVersionSupported({
+      raw: ver.version,
+      major: ver.versionMajor,
+    });
+    return {
+      ok: true,
+      path: info.path,
+      binDir: info.binDir,
+      missing: '',
+      version: ver.version,
+      versionMajor: ver.versionMajor,
+      versionSupported,
+      versionOutdated: !versionSupported,
+      fingerprint: ver.key,
     };
   }
 
@@ -864,6 +955,7 @@ function createSettingsStore({ rootDir, runtime }) {
     removePreviewSessionDirs,
     getBinExifToolInfo,
     getExifToolStatus,
+    getExifToolStatusAsync,
     getLastDialogDir,
     rememberDialogDir,
     getFolderDialogDefaultPath,
@@ -878,6 +970,9 @@ function createSettingsStore({ rootDir, runtime }) {
 
 module.exports = {
   DEFAULT_SETTINGS,
+  EXIFTOOL_MIN_MAJOR,
+  parseExifToolVersion,
+  isExifToolVersionSupported,
   cloneDefaultSettings,
   clampSetting,
   sanitizeSettings,

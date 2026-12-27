@@ -151,6 +151,7 @@ function createReverseGeoService({
 
   // 远程严格限速队列（默认最快 2 秒一次）与并发去重
   let remoteQueue = Promise.resolve();
+  let remoteQueuePendingCount = 0;
   let lastRemoteRequestAt = 0;
   const inFlightRemote = new Map(); // fullKey -> Promise
 
@@ -501,15 +502,27 @@ function createReverseGeoService({
     return null;
   }
 
+  function isRemoteRateLimitedNow() {
+    if (remoteQueuePendingCount > 0) return true;
+    const interval = Math.max(0, Number(remoteMinIntervalMs) || 0);
+    if (interval <= 0) return false;
+    return Date.now() - lastRemoteRequestAt < interval;
+  }
+
   function enqueueRemote(taskFn) {
+    remoteQueuePendingCount += 1;
     const run = async () => {
-      const interval = Math.max(0, Number(remoteMinIntervalMs) || 0);
-      const waitMs = Math.max(0, interval - (Date.now() - lastRemoteRequestAt));
-      if (waitMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, waitMs));
+      try {
+        const interval = Math.max(0, Number(remoteMinIntervalMs) || 0);
+        const waitMs = Math.max(0, interval - (Date.now() - lastRemoteRequestAt));
+        if (waitMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+        }
+        lastRemoteRequestAt = Date.now();
+        return await taskFn();
+      } finally {
+        remoteQueuePendingCount = Math.max(0, remoteQueuePendingCount - 1);
       }
-      lastRemoteRequestAt = Date.now();
-      return taskFn();
     };
     const next = remoteQueue.then(run, run);
     remoteQueue = next.catch(() => {});
@@ -609,7 +622,7 @@ function createReverseGeoService({
     return `${base}${tdtSuffix}`;
   }
 
-  async function reverseGeocode(latRaw, lonRaw, { allowRemote = true } = {}) {
+  async function reverseGeocode(latRaw, lonRaw, { allowRemote = true, dropIfRateLimited = false } = {}) {
     const lat = Number(latRaw);
     const lon = Number(lonRaw);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
@@ -663,6 +676,11 @@ function createReverseGeoService({
     // 5. 并发去重 + 严格 2 秒限速远程查询（天地图 -> OSM）
     if (inFlightRemote.has(fullKey)) {
       return inFlightRemote.get(fullKey);
+    }
+
+    // 悬停预览等低优先级请求在远程限速窗口内直接跳过，不入队积压。
+    if (dropIfRateLimited && isRemoteRateLimitedNow()) {
+      return { ok: true, display: '', rateLimited: true, cacheKey: fullKey, lang };
     }
 
     const promise = queryRemoteChain(lat, lon, lang, settings)

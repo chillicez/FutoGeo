@@ -285,10 +285,20 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     );
     template.push({ label: '视图', submenu: viewSubmenu });
 
+    const attachMenuWillShow = (targetMenu) => {
+      if (!targetMenu) return;
+      if (typeof targetMenu.on === 'function') {
+        targetMenu.on('menu-will-show', () => collapsePreviewIfExpanded());
+      }
+      if (Array.isArray(targetMenu.items)) {
+        for (const item of targetMenu.items) {
+          if (item?.submenu) attachMenuWillShow(item.submenu);
+        }
+      }
+    };
+
     const menu = Menu.buildFromTemplate(template);
-    if (typeof menu?.on === 'function') {
-      menu.on('menu-will-show', () => collapsePreviewIfExpanded());
-    }
+    attachMenuWillShow(menu);
     Menu.setApplicationMenu(menu);
   }
 
@@ -343,10 +353,12 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
       mainWindow.on(eventName, () => settingsStore.captureWindowState());
     });
 
-    // Windows：放大显示预览图时，点击原生标题栏或菜单栏也自动复原预览
+    // Windows：放大显示预览图时，点击原生标题栏或菜单栏（含菜单项与菜单栏空白处）均自动复原预览
     if (process.platform === 'win32' && typeof mainWindow.hookWindowMessage === 'function') {
       const WM_NCLBUTTONDOWN = 0x00a1;
       const WM_NCRBUTTONDOWN = 0x00a4;
+      const WM_LBUTTONDOWN = 0x0201;
+      const WM_RBUTTONDOWN = 0x0204;
       const WM_ENTERMENULOOP = 0x0211;
       const HTCAPTION = 2;
       const HTSYSMENU = 3;
@@ -367,8 +379,24 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
           collapsePreviewIfExpanded();
         }
       };
+      // Electron Windows 菜单栏由 Chromium Views 绘制在客户区顶部，点击菜单项或菜单栏空白处会触发客户区鼠标消息；
+      // 通过比对鼠标屏幕 Y 与 webContents 内容区顶边（contentBounds.y）精确区分菜单栏与网页内容区。
+      const handleClientButtonDown = () => {
+        if (!runtime.previewExpandedActive) return;
+        try {
+          const cursor = screen.getCursorScreenPoint();
+          const contentBounds = mainWindow.getContentBounds();
+          if (cursor && contentBounds && cursor.y < contentBounds.y) {
+            collapsePreviewIfExpanded();
+          }
+        } catch {
+          // 忽略坐标读取异常。
+        }
+      };
       mainWindow.hookWindowMessage(WM_NCLBUTTONDOWN, handleNcButtonDown);
       mainWindow.hookWindowMessage(WM_NCRBUTTONDOWN, handleNcButtonDown);
+      mainWindow.hookWindowMessage(WM_LBUTTONDOWN, handleClientButtonDown);
+      mainWindow.hookWindowMessage(WM_RBUTTONDOWN, handleClientButtonDown);
       mainWindow.hookWindowMessage(WM_ENTERMENULOOP, () => {
         collapsePreviewIfExpanded();
       });

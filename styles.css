@@ -4608,6 +4608,60 @@ body.is-track-preview .map-lock-zoom:not(.map-lock-provider) {
   }
 }
 
+/* 胶片条缩略图悬停信息悬浮窗（灰色半透明、紧凑自适应、不截断地名） */
+.filmstrip-hover-tip {
+  position: fixed;
+  z-index: 74;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 20px));
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(45, 51, 59, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 22px -6px rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f1f5f9;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.filmstrip-hover-tip[hidden] {
+  display: none;
+}
+
+.filmstrip-hover-tip .fht-name {
+  font-weight: 600;
+  color: #ffffff;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.filmstrip-hover-tip .fht-row {
+  color: rgba(226, 232, 240, 0.92);
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.filmstrip-hover-tip .fht-mono {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #dbeafe;
+}
+
+.filmstrip-hover-tip .fht-place {
+  color: #e2e8f0;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  margin-top: 2px;
+  padding-top: 2px;
+}
+
 @media (max-height: 760px) {
   .topbar {
     flex-basis: 52px;

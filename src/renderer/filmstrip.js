@@ -514,3 +514,306 @@ function startFilmstripResize(event) {
   window.addEventListener('pointerup', handleEnd);
   window.addEventListener('pointercancel', handleEnd);
 }
+
+/* --------------------------------------------------------------------------
+   胶片条缩略图悬停信息悬浮窗（横向胶片条 + 展开网格模式统一支持）
+   -------------------------------------------------------------------------- */
+
+const HOVER_TIP_COLD_DELAY_MS = 320;
+const HOVER_TIP_WARM_DELAY_MS = 100;
+const HOVER_TIP_WARM_COOLDOWN_MS = 200;
+const HOVER_TIP_REMOTE_DELAY_MS = 500;
+const HOVER_TIP_VIEWPORT_MARGIN = 10;
+const HOVER_TIP_ANCHOR_GAP = 8;
+
+let hoverTipShowTimer = 0;
+let hoverTipWarmResetTimer = 0;
+let hoverTipRemoteTimer = 0;
+let hoverTipWarm = false;
+let hoverTipActiveIndex = -1;
+let hoverTipActiveThumb = null;
+let hoverTipToken = 0;
+
+function canShowFilmstripHoverTip(photo) {
+  if (!photo || photo.loadStatus === 'loading') return false;
+  if (typeof isPreviewExpanded === 'function' && isPreviewExpanded()) return false;
+  if (typeof hasBlockingModalOverlayOpen === 'function' && hasBlockingModalOverlayOpen()) return false;
+  if (els.filmstripContextMenu && !els.filmstripContextMenu.hidden) return false;
+  return true;
+}
+
+function buildFilmstripHoverTipData(photo) {
+  if (!photo) return null;
+  const fileName = photo.fileName || photo.title || '—';
+
+  let timeLabel = '创建时间';
+  let timeText = '—';
+  if (photo.takenAt && photo.takenAt !== '—') {
+    timeLabel = '拍摄时间';
+    timeText = photo.takenAt;
+  } else if (Number.isFinite(photo.fileTimeMs) && photo.fileTimeMs > 0) {
+    timeText = formatDateTime(photo.fileTimeMs);
+  } else if (photo.modifiedAt && photo.modifiedAt !== '—') {
+    timeText = photo.modifiedAt;
+  }
+
+  let gps = null;
+  let gpsTag = '';
+  if (typeof isTrackMapPreviewActive === 'function' && isTrackMapPreviewActive()) {
+    const previewInfo =
+      typeof getTrackPreviewGpsForPhoto === 'function' ? getTrackPreviewGpsForPhoto(photo) : null;
+    if (previewInfo?.gps && hasValidGps(previewInfo.gps)) {
+      gps = previewInfo.gps;
+      gpsTag = previewInfo.label ? `（${previewInfo.label}）` : '';
+    }
+  } else {
+    const gpsState = getPhotoGpsState(photo);
+    if (hasValidGps(gpsState.gps)) {
+      gps = gpsState.gps;
+      gpsTag = gpsState.isTemp ? '（临时）' : '';
+    }
+  }
+
+  let coordText = '';
+  let place = '';
+  if (gps) {
+    const coord = `${formatCoord(gps.latitude, 'N', 'S')}, ${formatCoord(gps.longitude, 'E', 'W')}${gpsTag}`;
+    const alt = Number.isFinite(gps.altitude) ? ` · 海拔 ${Number(gps.altitude).toFixed(1)} m` : '';
+    coordText = `${coord}${alt}`;
+    place =
+      typeof getCachedReversePlace === 'function'
+        ? getCachedReversePlace(gps.latitude, gps.longitude)
+        : '';
+  }
+
+  return { fileName, timeLabel, timeText, gps, coordText, place };
+}
+
+function renderFilmstripHoverTipContent(tipEl, data) {
+  if (!tipEl || !data) return;
+  const fragment = document.createDocumentFragment();
+
+  const nameEl = document.createElement('div');
+  nameEl.className = 'fht-name';
+  nameEl.textContent = data.fileName;
+  fragment.append(nameEl);
+
+  const timeEl = document.createElement('div');
+  timeEl.className = 'fht-row';
+  timeEl.textContent = `${data.timeLabel}：${data.timeText}`;
+  fragment.append(timeEl);
+
+  if (data.gps && data.coordText) {
+    const coordEl = document.createElement('div');
+    coordEl.className = 'fht-row fht-mono';
+    coordEl.textContent = data.coordText;
+    fragment.append(coordEl);
+  }
+
+  if (data.gps && data.place) {
+    const placeEl = document.createElement('div');
+    placeEl.className = 'fht-row fht-place';
+    placeEl.textContent = data.place;
+    fragment.append(placeEl);
+  }
+
+  tipEl.replaceChildren(fragment);
+}
+
+/**
+ * 计算不遮挡当前缩略图且不被视口裁切的悬浮窗位置：
+ * 优先上方 → 其次下方 → 其次右侧 → 其次左侧，边缘自动夹取在视口内。
+ */
+function positionFilmstripHoverTip(tipEl, anchorEl) {
+  if (!tipEl || !anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
+  const anchorRect = anchorEl.getBoundingClientRect();
+  const tipRect = tipEl.getBoundingClientRect();
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 720;
+  const margin = HOVER_TIP_VIEWPORT_MARGIN;
+  const gap = HOVER_TIP_ANCHOR_GAP;
+  const tipW = tipRect.width || 220;
+  const tipH = tipRect.height || 54;
+
+  const clampX = (x) => Math.max(margin, Math.min(vw - tipW - margin, x));
+  const clampY = (y) => Math.max(margin, Math.min(vh - tipH - margin, y));
+  const centeredX = clampX(anchorRect.left + (anchorRect.width - tipW) / 2);
+  const centeredY = clampY(anchorRect.top + (anchorRect.height - tipH) / 2);
+
+  let left = centeredX;
+  let top = margin;
+
+  if (anchorRect.top - gap - tipH >= margin) {
+    // 优先放在缩略图正上方
+    top = anchorRect.top - gap - tipH;
+    left = centeredX;
+  } else if (anchorRect.bottom + gap + tipH <= vh - margin) {
+    // 展开网格首行贴近顶部时自动翻转到正下方
+    top = anchorRect.bottom + gap;
+    left = centeredX;
+  } else if (anchorRect.right + gap + tipW <= vw - margin) {
+    left = anchorRect.right + gap;
+    top = centeredY;
+  } else if (anchorRect.left - gap - tipW >= margin) {
+    left = anchorRect.left - gap - tipW;
+    top = centeredY;
+  } else {
+    const spaceAbove = anchorRect.top;
+    const spaceBelow = vh - anchorRect.bottom;
+    top = spaceAbove >= spaceBelow ? clampY(anchorRect.top - gap - tipH) : clampY(anchorRect.bottom + gap);
+    left = centeredX;
+  }
+
+  tipEl.style.left = `${Math.round(left)}px`;
+  tipEl.style.top = `${Math.round(top)}px`;
+}
+
+function hideFilmstripHoverTip({ keepWarm = false } = {}) {
+  if (hoverTipShowTimer) {
+    window.clearTimeout(hoverTipShowTimer);
+    hoverTipShowTimer = 0;
+  }
+  if (hoverTipRemoteTimer) {
+    window.clearTimeout(hoverTipRemoteTimer);
+    hoverTipRemoteTimer = 0;
+  }
+  hoverTipToken += 1;
+  hoverTipActiveIndex = -1;
+  hoverTipActiveThumb = null;
+  if (!keepWarm) {
+    if (hoverTipWarmResetTimer) {
+      window.clearTimeout(hoverTipWarmResetTimer);
+      hoverTipWarmResetTimer = 0;
+    }
+    hoverTipWarm = false;
+  }
+  if (els.filmstripHoverTip) {
+    els.filmstripHoverTip.hidden = true;
+  }
+}
+
+function showFilmstripHoverTip(index, thumbEl) {
+  const tipEl = els.filmstripHoverTip;
+  if (!tipEl || !thumbEl || !thumbEl.isConnected) {
+    hideFilmstripHoverTip();
+    return;
+  }
+  const photo = state.photos[index];
+  if (!canShowFilmstripHoverTip(photo)) {
+    hideFilmstripHoverTip({ keepWarm: true });
+    return;
+  }
+  const data = buildFilmstripHoverTipData(photo);
+  if (!data) {
+    hideFilmstripHoverTip({ keepWarm: true });
+    return;
+  }
+
+  if (hoverTipRemoteTimer) {
+    window.clearTimeout(hoverTipRemoteTimer);
+    hoverTipRemoteTimer = 0;
+  }
+  const token = ++hoverTipToken;
+  hoverTipWarm = true;
+  hoverTipActiveIndex = index;
+  hoverTipActiveThumb = thumbEl;
+
+  renderFilmstripHoverTipContent(tipEl, data);
+  tipEl.hidden = false;
+  positionFilmstripHoverTip(tipEl, thumbEl);
+
+  if (data.gps && !data.place && typeof isReverseGeocodeEnabled === 'function' && isReverseGeocodeEnabled()) {
+    const reqLat = data.gps.latitude;
+    const reqLon = data.gps.longitude;
+    const refreshIfStillActive = (display) => {
+      if (!display || token !== hoverTipToken || hoverTipActiveIndex !== index) return;
+      const curThumb = hoverTipActiveThumb;
+      if (!curThumb || !curThumb.isConnected || !els.filmstripHoverTip || els.filmstripHoverTip.hidden) return;
+      const curPhoto = state.photos[index];
+      if (!canShowFilmstripHoverTip(curPhoto)) return;
+      const updated = buildFilmstripHoverTipData(curPhoto);
+      if (!updated) return;
+      updated.place = display;
+      renderFilmstripHoverTipContent(els.filmstripHoverTip, updated);
+      positionFilmstripHoverTip(els.filmstripHoverTip, curThumb);
+    };
+
+    if (typeof requestHoverReverseGeocode === 'function') {
+      // 第一步：立即查本地离线库与持久化缓存（零排队）
+      requestHoverReverseGeocode(reqLat, reqLon, {
+        allowRemote: false,
+        onResolved: refreshIfStillActive,
+      });
+
+      // 第二步：停留满 500ms 且仍未命中地名时，尝试低优先级远程反查（限速时直接跳过不入队）
+      hoverTipRemoteTimer = window.setTimeout(() => {
+        hoverTipRemoteTimer = 0;
+        if (token !== hoverTipToken || hoverTipActiveIndex !== index) return;
+        if (typeof getCachedReversePlace === 'function' && getCachedReversePlace(reqLat, reqLon)) return;
+        requestHoverReverseGeocode(reqLat, reqLon, {
+          allowRemote: true,
+          onResolved: refreshIfStillActive,
+        });
+      }, HOVER_TIP_REMOTE_DELAY_MS);
+    }
+  }
+}
+
+function scheduleFilmstripHoverTip(index, thumbEl) {
+  if (hoverTipWarmResetTimer) {
+    window.clearTimeout(hoverTipWarmResetTimer);
+    hoverTipWarmResetTimer = 0;
+  }
+  if (hoverTipShowTimer) {
+    window.clearTimeout(hoverTipShowTimer);
+    hoverTipShowTimer = 0;
+  }
+  if (hoverTipActiveIndex === index && hoverTipActiveThumb === thumbEl && els.filmstripHoverTip && !els.filmstripHoverTip.hidden) {
+    return;
+  }
+  const photo = state.photos[index];
+  if (!canShowFilmstripHoverTip(photo)) {
+    hideFilmstripHoverTip({ keepWarm: hoverTipWarm });
+    return;
+  }
+  const delay = hoverTipWarm ? HOVER_TIP_WARM_DELAY_MS : HOVER_TIP_COLD_DELAY_MS;
+  hoverTipShowTimer = window.setTimeout(() => {
+    hoverTipShowTimer = 0;
+    showFilmstripHoverTip(index, thumbEl);
+  }, delay);
+}
+
+function bindFilmstripHoverTipEvents() {
+  if (!els.filmstripTrack) return;
+  els.filmstripTrack.addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'touch') return;
+    const thumb = event.target instanceof Element ? event.target.closest('.thumb') : null;
+    if (!thumb || !els.filmstripTrack.contains(thumb)) {
+      hideFilmstripHoverTip({ keepWarm: hoverTipWarm });
+      return;
+    }
+    if (thumb.disabled || thumb.classList.contains('is-loading')) {
+      hideFilmstripHoverTip({ keepWarm: hoverTipWarm });
+      return;
+    }
+    const idx = Number(thumb.dataset.index);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= state.photos.length) {
+      hideFilmstripHoverTip({ keepWarm: hoverTipWarm });
+      return;
+    }
+    scheduleFilmstripHoverTip(idx, thumb);
+  });
+
+  els.filmstripTrack.addEventListener('pointerleave', () => {
+    hideFilmstripHoverTip({ keepWarm: true });
+    if (hoverTipWarmResetTimer) window.clearTimeout(hoverTipWarmResetTimer);
+    hoverTipWarmResetTimer = window.setTimeout(() => {
+      hoverTipWarmResetTimer = 0;
+      hoverTipWarm = false;
+    }, HOVER_TIP_WARM_COOLDOWN_MS);
+  });
+
+  els.filmstripTrack.addEventListener('pointerdown', () => hideFilmstripHoverTip());
+  els.filmstripTrack.addEventListener('scroll', () => hideFilmstripHoverTip(), { passive: true });
+  els.filmstripTrack.addEventListener('wheel', () => hideFilmstripHoverTip(), { passive: true });
+}

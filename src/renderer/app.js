@@ -95,6 +95,7 @@ function bindEvents() {
   );
   els.filmstripBackdrop?.addEventListener('click', () => setFilmstripExpanded(false));
   els.filmstripTrack.addEventListener('scroll', scheduleVirtualFilmstripRender, { passive: true });
+  if (typeof bindFilmstripHoverTipEvents === 'function') bindFilmstripHoverTipEvents();
 
   // 左侧区域宽度分隔条：左右拖动（最大 40%），双击恢复 30%；键盘 ← / → 微调，Home 复位。
   els.leftWidthResizer.addEventListener('pointerdown', startLeftWidthResize);
@@ -364,6 +365,7 @@ function bindEvents() {
     hideMapContextMenu();
     hideFilmstripContextMenu();
     hideExplorerContextMenu();
+    if (typeof hideFilmstripHoverTip === 'function') hideFilmstripHoverTip();
   });
 
   window.addEventListener('resize', () => {
@@ -376,6 +378,7 @@ function bindEvents() {
     hideMapContextMenu();
     hideFilmstripContextMenu();
     hideExplorerContextMenu();
+    if (typeof hideFilmstripHoverTip === 'function') hideFilmstripHoverTip();
     scheduleVirtualFilmstripRender();
   });
 
@@ -741,8 +744,11 @@ async function init() {
   const initialLeftBottomTab = savedLayout?.leftBottomTab === 'explorer' ? 'explorer' : 'exif';
   setLeftBottomTab(initialLeftBottomTab);
 
+  // 启动时检测 bin/ 下 ExifTool 版本（要求 13.x 及以上）；版本过旧时先弹窗提示更新或确认继续/退出。
+  const exifToolOkForStartup = await ensureExifToolReady({ allowMissing: true });
+
   // 程序启动后尝试自动载入上次退出时的文件夹（初次运行或目录不存在则保持空状态）。
-  if (api?.loadLastFolder) {
+  if (exifToolOkForStartup && api?.loadLastFolder) {
     setBusy('open', true);
     try {
       const lastResult = await api.loadLastFolder();

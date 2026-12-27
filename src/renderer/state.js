@@ -535,6 +535,7 @@ function cacheElements() {
     'trackThumbTooltip',
     'trackThumbTooltipImg',
     'trackThumbTooltipName',
+    'filmstripHoverTip',
     'gpsInputOverlay',
     'gpsInputSubtitle',
     'gpsInputClose',

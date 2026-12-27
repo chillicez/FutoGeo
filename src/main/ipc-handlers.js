@@ -506,7 +506,75 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     };
   });
 
-  ipcMain.handle('exiftool:status', () => settingsStore.getExifToolStatus());
+  ipcMain.handle('exiftool:status', async () =>
+    typeof settingsStore.getExifToolStatusAsync === 'function'
+      ? settingsStore.getExifToolStatusAsync()
+      : settingsStore.getExifToolStatus()
+  );
+
+  ipcMain.handle('exiftool:confirm-outdated', async () => {
+    const status =
+      typeof settingsStore.getExifToolStatusAsync === 'function'
+        ? await settingsStore.getExifToolStatusAsync()
+        : settingsStore.getExifToolStatus();
+    if (!status?.ok) return { action: 'missing', proceed: false };
+    if (!status.versionOutdated) return { action: 'ok', proceed: true };
+
+    const fp = status.fingerprint || status.path || '';
+    if (runtime.exifToolOutdatedAcceptedKey && runtime.exifToolOutdatedAcceptedKey === fp) {
+      return { action: 'continue', proceed: true };
+    }
+
+    const mainWindow = runtime.mainWindow;
+    if (!mainWindow || mainWindow.isDestroyed()) return { action: 'cancel', proceed: false };
+
+    const versionLabel = status.version ? `v${status.version}` : '未知版本';
+    const { response: firstResponse } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'ExifTool 版本过旧',
+      message: `检测到当前 ExifTool 版本过旧（${versionLabel}），请更新至 13.x 及以上版本`,
+      detail: [
+        '为确保能正确读取现代 RAW 等格式元数据，程序要求 bin 目录下的 ExifTool 版本为 13.x 及以上。',
+        `当前路径：${status.path}`,
+        `官方下载地址：${EXIFTOOL_DOWNLOAD_URL}`,
+        '',
+        '是否现在打开官方下载页更新 ExifTool？',
+      ].join('\n'),
+      buttons: ['否', '打开官方下载页'],
+      defaultId: 1,
+      cancelId: 0,
+      noLink: true,
+    });
+
+    if (firstResponse === 1) {
+      void shell.openExternal(EXIFTOOL_DOWNLOAD_URL);
+      return { action: 'download', proceed: false };
+    }
+
+    const { response: secondResponse } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '确认是否继续使用旧版 ExifTool',
+      message: '后续操作不保证数据准确性，是否继续还是退出？',
+      detail: [
+        `当前 ExifTool 版本（${versionLabel}）低于要求的 13.x，读取或写入 RAW、XMP 及 EXIF 元数据时可能出现字段缺失、方向异常或数据不准确。`,
+        '',
+        '请选择「继续」忽略风险继续使用，或选择「退出程序」关闭软件。',
+      ].join('\n'),
+      buttons: ['继续', '退出程序'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    });
+
+    if (secondResponse === 0) {
+      runtime.exifToolOutdatedAcceptedKey = fp;
+      return { action: 'continue', proceed: true };
+    }
+
+    runtime.forceClose = true;
+    app.quit();
+    return { action: 'quit', proceed: false };
+  });
 
   ipcMain.handle('exiftool:confirm-setup', async () => {
     const mainWindow = runtime.mainWindow;
@@ -725,6 +793,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     if (latitude === null || longitude === null) return { ok: false, display: '' };
     return reverseGeoService.reverseGeocode(latitude, longitude, {
       allowRemote: payload?.allowRemote !== false,
+      dropIfRateLimited: Boolean(payload?.dropIfRateLimited),
     });
   });
 
