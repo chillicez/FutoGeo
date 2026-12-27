@@ -47,6 +47,13 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     syncSaveGpsMenu();
   }
 
+  function collapsePreviewIfExpanded() {
+    if (!runtime.previewExpandedActive) return;
+    runtime.previewExpandedActive = false;
+    syncTrackPreviewMenu();
+    sendMenuAction('preview:collapse');
+  }
+
   async function confirmDiscardUnsavedGps(verb) {
     const mainWindow = runtime.mainWindow;
     if (!mainWindow || mainWindow.isDestroyed()) return false;
@@ -278,7 +285,11 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     );
     template.push({ label: '视图', submenu: viewSubmenu });
 
-    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+    const menu = Menu.buildFromTemplate(template);
+    if (typeof menu?.on === 'function') {
+      menu.on('menu-will-show', () => collapsePreviewIfExpanded());
+    }
+    Menu.setApplicationMenu(menu);
   }
 
   function createWindow() {
@@ -332,6 +343,37 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
       mainWindow.on(eventName, () => settingsStore.captureWindowState());
     });
 
+    // Windows：放大显示预览图时，点击原生标题栏或菜单栏也自动复原预览
+    if (process.platform === 'win32' && typeof mainWindow.hookWindowMessage === 'function') {
+      const WM_NCLBUTTONDOWN = 0x00a1;
+      const WM_NCRBUTTONDOWN = 0x00a4;
+      const WM_ENTERMENULOOP = 0x0211;
+      const HTCAPTION = 2;
+      const HTSYSMENU = 3;
+      const HTMENU = 5;
+      const handleNcButtonDown = (wParam) => {
+        if (!runtime.previewExpandedActive) return;
+        let hitTest = 0;
+        try {
+          if (Buffer.isBuffer(wParam) && wParam.length >= 4) {
+            hitTest = wParam.readUInt32LE(0);
+          } else if (Number.isFinite(Number(wParam))) {
+            hitTest = Number(wParam);
+          }
+        } catch {
+          hitTest = 0;
+        }
+        if (hitTest === HTCAPTION || hitTest === HTSYSMENU || hitTest === HTMENU) {
+          collapsePreviewIfExpanded();
+        }
+      };
+      mainWindow.hookWindowMessage(WM_NCLBUTTONDOWN, handleNcButtonDown);
+      mainWindow.hookWindowMessage(WM_NCRBUTTONDOWN, handleNcButtonDown);
+      mainWindow.hookWindowMessage(WM_ENTERMENULOOP, () => {
+        collapsePreviewIfExpanded();
+      });
+    }
+
     mainWindow.on('close', (event) => {
       settingsStore.captureWindowState();
       settingsStore.flushSettings();
@@ -368,6 +410,7 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
     syncSaveGpsMenu,
     syncFolderMenu,
     syncTrackPreviewMenu,
+    collapsePreviewIfExpanded,
     confirmDiscardUnsavedGps,
     confirmUnsavedGpsAction,
     buildApplicationMenu,

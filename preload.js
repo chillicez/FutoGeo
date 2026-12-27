@@ -216,4 +216,7 @@ contextBridge.exposeInMainWorld('futoGeo', {
 
   /** 原生菜单「视图 → 锁定窗口比例」触发，参数为是否锁定。 */
   onMenuLockLayout: (callback) => subscribe('menu:lock-layout', callback),
+
+  /** 点击原生标题栏或菜单栏时，通知渲染层退出图片预览放大模式。 */
+  onPreviewCollapse: (callback) => subscribe('preview:collapse', callback),
 });

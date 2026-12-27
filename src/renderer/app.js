@@ -573,6 +573,9 @@ function bindEvents() {
     const unsubscribeLock = api.onMenuLockLayout?.((locked) => {
       if (notInPreviewExpanded()) setLayoutLocked(locked, { announce: true });
     });
+    const unsubscribePreviewCollapse = api.onPreviewCollapse?.(() => {
+      if (typeof setPreviewExpanded === 'function') setPreviewExpanded(false);
+    });
     const unsubscribeUndo = api.onMenuUndo?.(() => { if (notInTrackPreview()) undoGps(); });
     const unsubscribeRedo = api.onMenuRedo?.(() => { if (notInTrackPreview()) redoGps(); });
     const unsubscribeCopyGps = api.onMenuCopyGps?.(() => { if (notInTrackPreview()) copySelectedGps(); });
@@ -612,6 +615,7 @@ function bindEvents() {
       unsubscribeRefresh?.();
       unsubscribeSave?.();
       unsubscribeLock?.();
+      unsubscribePreviewCollapse?.();
       unsubscribeUndo?.();
       unsubscribeRedo?.();
       unsubscribeCopyGps?.();

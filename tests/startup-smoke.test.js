@@ -286,6 +286,40 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   assert.deepEqual(Array.from(lockRes.switchedTo), ['amap'], 'should only auto-switch when lockProvider is unchecked');
   assert.equal(lockRes.lockedSnap.lockProvider, true, 'map state snapshot must persist lockProvider');
 
+  // 回归测试：保存 GPS 落盘后（updateSelection({ focusMap: false })），临时虚线 Marker 清除的同时必须立即生成实心 activeMarker
+  vm.runInContext(
+    `
+    let shownMarkers = [];
+    const origShowActiveMarker = showActiveMarker;
+    const origClearActiveMarker = clearActiveMarker;
+    showActiveMarker = (gps, variant) => { shownMarkers.push({ gps, variant }); };
+    clearActiveMarker = () => {};
+    state.mode = 'local';
+    state.photos = [{
+      id: 'p-save',
+      title: 'SavedPhoto',
+      fileName: 'saved.jpg',
+      filePath: 'C:/album/saved.jpg',
+      isLocal: true,
+      loadStatus: 'ready',
+      gps: null,
+      tempGps: { latitude: 31.2304, longitude: 121.4737, altitude: 12 },
+      hasGps: false,
+    }];
+    state.selectedIndex = 0;
+    state.selectedIndices = new Set([0]);
+    applyGpsSaveResults([{ index: 0, ok: true, latitude: 31.2304, longitude: 121.4737, altitude: 12, kind: 'exif' }]);
+    showActiveMarker = origShowActiveMarker;
+    clearActiveMarker = origClearActiveMarker;
+    globalThis.__savedMarkerResult = shownMarkers;
+    `,
+    sandbox
+  );
+  const savedMarkers = Array.from(vm.runInContext('globalThis.__savedMarkerResult', sandbox));
+  assert.equal(savedMarkers.length, 1, 'saving GPS must render solid activeMarker even when focusMap=false');
+  assert.equal(savedMarkers[0].variant, 'normal', 'saved GPS marker must be solid (normal variant)');
+  assert.equal(savedMarkers[0].gps.latitude, 31.2304);
+
   // 回归测试：锁定高缩放比例（如 Z17）时多选很近的照片，不得被 MAP_PHOTO_ZOOM=14 误判为超出范围而强制解锁缩小
   vm.runInContext(
     `

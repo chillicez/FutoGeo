@@ -627,7 +627,7 @@ function updateMap(photo, { focusMap = true } = {}) {
   if (selectedGps.length > 1) {
     // 多选且有超过 1 张含 GPS 照片时：由多选/聚合 Marker 展示，并按需调整视野。
     clearActiveMarker();
-    focusMapOnSelection(selectedGps, gps);
+    if (focusMap) focusMapOnSelection(selectedGps, gps);
     syncSelectionMarkers();
     return;
   }
@@ -664,6 +664,9 @@ function updateMap(photo, { focusMap = true } = {}) {
       if (focusMap) focusMapOnGps(gps, 'normal', { showMarker: false });
     } else if (focusMap) {
       focusMapOnGps(gps, getMarkerVariant(gpsState));
+    } else {
+      // 保存 GPS 落盘等 focusMap: false 场景下不移动视野，但必须立即渲染/更新实心 Marker。
+      showActiveMarker(gps, getMarkerVariant(gpsState));
     }
     return;
   }
@@ -671,9 +674,7 @@ function updateMap(photo, { focusMap = true } = {}) {
   els.mapSpotKicker.textContent = '未记录位置';
   els.mapSpotTitle.textContent = photo.isLocal ? '该照片不含 GPS 数据' : '等待读取 EXIF';
   els.mapSpotCoords.textContent = photo.isLocal ? 'EXIF 中未找到经纬度信息' : '当前照片尚未解析 GPS 信息';
-  if (focusMap) {
-    clearActiveMarker();
-  }
+  clearActiveMarker();
 }
 
 function updateSelection({ scrollThumb = false, focusMap = true } = {}) {

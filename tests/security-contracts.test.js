@@ -656,6 +656,27 @@ test('Contract #7: track preview freezes native menus, blocks import during prog
     assert.equal(menuItems.get('file-open-folder').enabled, true);
     assert.equal(menuItems.get('view-lock-layout').enabled, true);
     assert.equal(menuItems.get('edit-undo').enabled, true);
+
+    // 6. 放大预览态下点击原生标题栏/菜单栏触发 collapsePreviewIfExpanded：立即恢复菜单并通知渲染层复原预览
+    const sentChannels = [];
+    runtime.mainWindow = {
+      isDestroyed: () => false,
+      webContents: { send: (ch) => sentChannels.push(ch) },
+    };
+    handlers.get('edit:set-state')(null, {
+      canUndo: true,
+      canCopyGps: true,
+      canImportTrack: true,
+      inTrackPreview: false,
+      inPreviewExpanded: true,
+      hasPendingTrackMatch: false,
+    });
+    assert.equal(runtime.previewExpandedActive, true);
+    menuWindow.collapsePreviewIfExpanded();
+    assert.equal(runtime.previewExpandedActive, false);
+    assert.equal(menuItems.get('file-open-folder').enabled, true);
+    assert.equal(menuItems.get('view-lock-layout').enabled, true);
+    assert.deepEqual(sentChannels, ['preview:collapse']);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -21,6 +21,7 @@ const {
 } = require('./constants');
 const { normalizePathKey, safeResolveCacheFile } = require('./security');
 const { parseGps, buildExifSummary } = require('./metadata');
+const { applyJpegOrientation } = require('./jpeg-orientation');
 
 function findSidecarPathFast(filePath) {
   const dir = path.dirname(filePath);
@@ -146,7 +147,7 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
     }
   }
 
-  async function writeThumbnail(sourcePath, thumbPath) {
+  async function writeThumbnail(sourcePath, thumbPath, orientation = 0, dims = {}) {
     const image = nativeImage.createFromPath(sourcePath);
     if (image.isEmpty()) return false;
     const size = image.getSize();
@@ -154,14 +155,16 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
       size.width > THUMBNAIL_WIDTH
         ? image.resize({ width: THUMBNAIL_WIDTH, quality: 'good' })
         : image;
-    await fs.writeFile(thumbPath, target.toJPEG(82));
+    const jpegBuf = applyJpegOrientation(target.toJPEG(82), orientation, dims);
+    await fs.writeFile(thumbPath, jpegBuf);
     return true;
   }
 
-  async function writeThumbnailFromBuffer(buffer, ext, width, thumbPath) {
+  async function writeThumbnailFromBuffer(buffer, ext, width, thumbPath, orientation = 0, dims = {}) {
     // 若内嵌 ThumbnailImage 已经是合适尺寸的 JPEG，直接落盘，省去解码与重编码开销。
     if (ext === 'jpg' && Number.isFinite(width) && width > 0 && width <= THUMBNAIL_WIDTH) {
-      await fs.writeFile(thumbPath, buffer);
+      const jpegBuf = applyJpegOrientation(buffer, orientation, dims);
+      await fs.writeFile(thumbPath, jpegBuf);
       return true;
     }
     const image = nativeImage.createFromBuffer(buffer);
@@ -171,7 +174,8 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
       size.width > THUMBNAIL_WIDTH
         ? image.resize({ width: THUMBNAIL_WIDTH, quality: 'good' })
         : image;
-    await fs.writeFile(thumbPath, target.toJPEG(82));
+    const jpegBuf = applyJpegOrientation(target.toJPEG(82), orientation, dims);
+    await fs.writeFile(thumbPath, jpegBuf);
     return true;
   }
 
@@ -281,6 +285,7 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
     loadCacheIndexSync();
     const cached = cacheIndex.entries[key];
     if (!cached || !cached.metaSummary || !cached.thumbFile) return null;
+    if ((Number(cached.orientation) || 0) > 1 && !cached.orientationApplied) return null;
     if (cached.size !== image.size || cached.modifiedAt !== image.modifiedAt) return null;
     const xmpSig = computeXmpSignatureSync(image.path);
     if ((cached.xmpSig || '') !== xmpSig) return null;
@@ -351,8 +356,13 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
     const key = normalizePathKey(filePath);
     loadCacheIndexSync();
     const existing = cacheIndex.entries[key];
+    const orientation = Number(existing?.orientation) || 0;
+    const dims = {
+      rawWidth: Number(existing?.metaSummary?.exif?.width) || 0,
+      rawHeight: Number(existing?.metaSummary?.exif?.height) || 0,
+    };
 
-    if (existing?.previewFile) {
+    if (existing?.previewFile && (!(orientation > 1) || existing.orientationApplied)) {
       const existingFull = safeResolveCacheFile(dir, existing.previewFile);
       if (existingFull && fsSync.existsSync(existingFull)) {
         existing.lastUsedAt = Date.now();
@@ -373,7 +383,9 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
     if (embedded) {
       previewFile = `${cacheKey}-preview.${embedded.ext}`;
       previewPath = path.join(dir, previewFile);
-      await fs.writeFile(previewPath, embedded.buffer);
+      const outBuf =
+        embedded.ext === 'jpg' ? applyJpegOrientation(embedded.buffer, orientation, dims) : embedded.buffer;
+      await fs.writeFile(previewPath, outBuf);
       previewKind = 'embedded';
     } else if (isTiff || ext === '.dng') {
       try {
@@ -393,6 +405,7 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
     if (existing) {
       existing.previewFile = previewFile;
       existing.previewKind = previewKind;
+      existing.orientationApplied = true;
       existing.bytes =
         (await getFileSizeSafe(previewPath)) +
         (existing.thumbFile ? await getFileSizeSafe(path.join(dir, existing.thumbFile)) : 0);
@@ -415,6 +428,10 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
     const gpsSource = gps ? (meta?.__futoGpsSource || (SIDECAR_RAW_EXTENSIONS.has(ext) ? 'raw' : 'exif')) : null;
     const exifSummary = buildExifSummary(meta, image.size);
     const orientation = Number(meta?.Orientation) || 0;
+    const dims = {
+      rawWidth: Number(exifSummary?.width) || 0,
+      rawHeight: Number(exifSummary?.height) || 0,
+    };
     const xmpSig = computeXmpSignatureSync(image.path);
     const key = normalizePathKey(image.path);
 
@@ -432,7 +449,11 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
         fsSync.existsSync(thumbFull) &&
         (!needsPreviewFile || (Boolean(previewFull) && fsSync.existsSync(previewFull)));
 
-      if (filesExist && (Number(existing.orientation) || 0) === orientation) {
+      if (
+        filesExist &&
+        (Number(existing.orientation) || 0) === orientation &&
+        (!(orientation > 1) || Boolean(existing.orientationApplied))
+      ) {
         if (existing.size === image.size && existing.modifiedAt === image.modifiedAt) {
           cacheHit = true;
         } else if (existing.contentHash) {
@@ -498,7 +519,7 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
       previewUrl = image.url;
       previewKind = 'original';
       try {
-        if (await writeThumbnail(image.path, thumbPath)) {
+        if (await writeThumbnail(image.path, thumbPath, orientation, dims)) {
           thumbFile = candidateThumbFile;
           thumbnailUrl = pathToFileURL(thumbPath).href;
         } else {
@@ -512,7 +533,16 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
       const fastThumb = await exiftool.extractFastThumbnail(image.path, meta);
       if (fastThumb) {
         try {
-          if (await writeThumbnailFromBuffer(fastThumb.buffer, fastThumb.ext, fastThumb.width, thumbPath)) {
+          if (
+            await writeThumbnailFromBuffer(
+              fastThumb.buffer,
+              fastThumb.ext,
+              fastThumb.width,
+              thumbPath,
+              orientation,
+              dims
+            )
+          ) {
             thumbFile = candidateThumbFile;
             thumbnailUrl = pathToFileURL(thumbPath).href;
             previewUrl = thumbnailUrl;
@@ -531,7 +561,9 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
       if (embedded) {
         previewFile = `${cacheKey}-preview.${embedded.ext}`;
         previewPath = path.join(previewDir, previewFile);
-        await fs.writeFile(previewPath, embedded.buffer);
+        const outBuf =
+          embedded.ext === 'jpg' ? applyJpegOrientation(embedded.buffer, orientation, dims) : embedded.buffer;
+        await fs.writeFile(previewPath, outBuf);
         previewUrl = pathToFileURL(previewPath).href;
         previewKind = 'embedded';
       } else if (isTiff || ext === '.dng') {
@@ -554,7 +586,7 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
       thumbnailUrl = previewUrl;
       if (previewPath) {
         try {
-          if (await writeThumbnail(previewPath, thumbPath)) {
+          if (await writeThumbnail(previewPath, thumbPath, orientation, dims)) {
             thumbFile = candidateThumbFile;
             thumbnailUrl = pathToFileURL(thumbPath).href;
           }
@@ -575,6 +607,7 @@ function createPreviewCache({ settingsStore, exiftool, runtime }) {
         modifiedAt: image.modifiedAt,
         contentHash,
         orientation,
+        orientationApplied: true,
         previewFile,
         previewKind,
         thumbFile,
