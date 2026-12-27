@@ -378,6 +378,63 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   assert.equal(ht.posBelow.top, '168px', 'top-edge grid thumb tooltip should flip below thumb without overlapping');
   assert.equal(ht.posBelow.left, '10px', 'left-edge tooltip should clamp cleanly within viewport margin');
 
+  // 回归测试：多选聚合中，小数点后 5 位完全相同的同坐标聚合 Marker 必须允许整体拖动，不同坐标聚合仍禁止拖动
+  vm.runInContext(
+    `
+    const same5 = areClusterCoordsIdentical([
+      { gps: { latitude: 35.681231, longitude: 139.767121 } },
+      { gps: { latitude: 35.681234, longitude: 139.767124 } },
+    ]);
+    const diff5 = areClusterCoordsIdentical([
+      { gps: { latitude: 35.68123, longitude: 139.76712 } },
+      { gps: { latitude: 35.68125, longitude: 139.76712 } },
+    ]);
+
+    const createdMarkerOpts = [];
+    const origLMarker = L.marker;
+    const origDivIcon = L.divIcon;
+    L.divIcon = (opts) => opts;
+    L.marker = (_latlng, opts) => {
+      createdMarkerOpts.push(opts);
+      return {
+        addTo() { return this; },
+        bindTooltip() { return this; },
+        on() { return this; },
+        remove() {},
+        getElement() { return null; },
+      };
+    };
+    map = {
+      latLngToContainerPoint: () => ({ x: 100, y: 100 }),
+    };
+    state.photos = [
+      { id: 's1', title: 'P1', gps: { latitude: 31.230411, longitude: 121.473711 }, tempGps: null },
+      { id: 's2', title: 'P2', gps: { latitude: 31.230414, longitude: 121.473714 }, tempGps: null },
+    ];
+    state.selectedIndices = new Set([0, 1]);
+    state.selectedIndex = 0;
+    syncSelectionMarkers();
+
+    state.photos[1].gps = { latitude: 31.23045, longitude: 121.47371 };
+    syncSelectionMarkers();
+
+    L.marker = origLMarker;
+    L.divIcon = origDivIcon;
+    globalThis.__clusterDragTest = {
+      same5,
+      diff5,
+      sameDraggable: createdMarkerOpts[0]?.draggable,
+      diffDraggable: createdMarkerOpts[1]?.draggable,
+    };
+    `,
+    sandbox
+  );
+  const cdt = vm.runInContext('globalThis.__clusterDragTest', sandbox);
+  assert.equal(cdt.same5, true, 'coords matching to 5 decimal places must be treated as identical');
+  assert.equal(cdt.diff5, false, 'coords differing at 5th decimal place must not be treated as identical');
+  assert.equal(cdt.sameDraggable, true, 'same-coordinate cluster marker must be draggable');
+  assert.equal(cdt.diffDraggable, false, 'different-coordinate cluster marker must remain non-draggable');
+
   // 回归测试：锁定高缩放比例（如 Z17）时多选很近的照片，不得被 MAP_PHOTO_ZOOM=14 误判为超出范围而强制解锁缩小
   vm.runInContext(
     `

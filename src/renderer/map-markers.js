@@ -283,20 +283,37 @@ function createSelectionMarkerIcon(color, count, isTemp = false) {
   });
 }
 
-function describeSelectionTooltip(cluster) {
+function describeSelectionTooltip(cluster, { draggable = false } = {}) {
   const count = cluster.items.length;
   const first = cluster.items[0];
   const coords = `${formatCoord(cluster.latitude, 'N', 'S')}, ${formatCoord(cluster.longitude, 'E', 'W')}`;
   if (count > 1) {
+    const hint = draggable ? '同坐标 · 可直接拖动调整或点击闪烁提示' : '点击在胶片条中闪烁提示';
     return (
       `<strong>${escapeHtml(`已选 ${count} 张照片（第 ${first.index + 1} 张起）`)}</strong>` +
-      `<br>${escapeHtml(coords)}<br>点击在胶片条中闪烁提示`
+      `<br>${escapeHtml(coords)}<br>${hint}`
     );
   }
   return (
     `<strong>${escapeHtml(`#${formatIndex(first.index)} ${first.photo.title}`)}</strong>` +
     `<br>${escapeHtml(coords)}<br>点击在胶片条中闪烁提示`
   );
+}
+
+/**
+ * 判断聚合桶内所有照片坐标是否在小数点后 5 位完全相同：
+ * 同坐标照片无论放大多少倍都无法拆分，允许整体拖动并同步修改全部照片坐标。
+ */
+function areClusterCoordsIdentical(items) {
+  if (!Array.isArray(items) || items.length <= 1) return true;
+  const ref = items[0]?.gps;
+  if (!hasValidGps(ref)) return false;
+  const refLat = Number(ref.latitude).toFixed(5);
+  const refLng = Number(ref.longitude).toFixed(5);
+  return items.every((item) => {
+    const g = item?.gps;
+    return hasValidGps(g) && Number(g.latitude).toFixed(5) === refLat && Number(g.longitude).toFixed(5) === refLng;
+  });
 }
 
 /**
@@ -363,21 +380,22 @@ function syncSelectionMarkers() {
     const count = cluster.items.length;
     const anyTemp = cluster.items.some((item) => item.gpsState.isTemp);
     const isCluster = count > 1;
+    const canDrag = !isCluster || areClusterCoordsIdentical(cluster.items);
     const marker = L.marker(latlng, {
       icon: createSelectionMarkerIcon(color, count, anyTemp),
       interactive: true,
-      draggable: !isCluster,
+      draggable: canDrag,
       keyboard: false,
       zIndexOffset: 800 + Math.min(count, 50),
     }).addTo(map);
-    marker.bindTooltip(describeSelectionTooltip(cluster), {
+    marker.bindTooltip(describeSelectionTooltip(cluster, { draggable: canDrag }), {
       direction: 'top',
       offset: [0, -32],
       opacity: 0.96,
       className: 'futo-marker-tip',
     });
     const indices = cluster.items.map((item) => item.index);
-    if (isCluster) {
+    if (!canDrag) {
       bindClusterNoDragHint(marker, count);
     } else {
       let origLatLng = null;

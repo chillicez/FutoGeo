@@ -744,7 +744,12 @@ function describeTrackPreviewTooltip(cluster) {
   );
 }
 
-function applyTrackPreviewMarkerDrag(item, newLatLng, { marker, origLatLng } = {}) {
+function applyTrackPreviewMarkerDrag(itemsOrItem, newLatLng, { marker, origLatLng } = {}) {
+  const targets = (Array.isArray(itemsOrItem) ? itemsOrItem : [itemsOrItem]).filter(Boolean);
+  if (targets.length === 0) {
+    if (marker && origLatLng) marker.setLatLng(origLatLng);
+    return;
+  }
   if (busy.save || busy.open) {
     if (marker && origLatLng) marker.setLatLng(origLatLng);
     showToast('正在执行其他文件操作，请稍候再调整位置', 'info', 2000);
@@ -755,28 +760,47 @@ function applyTrackPreviewMarkerDrag(item, newLatLng, { marker, origLatLng } = {
     if (marker && origLatLng) marker.setLatLng(origLatLng);
     return;
   }
-  const currentIndex = resolveCurrentPhotoIndex(item.photo, item.index);
-  if (currentIndex < 0 || !state.photos[currentIndex]) {
+  const resolvedTargets = [];
+  for (const item of targets) {
+    const currentIndex = resolveCurrentPhotoIndex(item.photo, item.index);
+    if (currentIndex >= 0 && state.photos[currentIndex]) {
+      resolvedTargets.push({ item, currentIndex });
+    }
+  }
+  if (resolvedTargets.length === 0) {
     if (marker && origLatLng) marker.setLatLng(origLatLng);
     return;
   }
   const lat = Math.max(-90, Math.min(90, Number(wgs.latitude.toFixed(6))));
   const lon = Math.max(-180, Math.min(180, Number(wgs.longitude.toFixed(6))));
-  const prev = trackMatchState.manualOverrides.get(item.photoKey);
-  const initialEle = prev && Number.isFinite(prev.ele) ? prev.ele : item.gps.altitude;
 
-  trackMatchState.manualOverrides.set(item.photoKey, { lat, lon, ele: initialEle });
+  for (const { item } of resolvedTargets) {
+    const prev = trackMatchState.manualOverrides.get(item.photoKey);
+    const initialEle = prev && Number.isFinite(prev.ele) ? prev.ele : item.gps.altitude;
+    trackMatchState.manualOverrides.set(item.photoKey, { lat, lon, ele: initialEle });
+  }
   invalidateEffectiveTrackCache();
   lastMarkerDragEndAt = Date.now();
 
+  const primary = resolvedTargets[0];
   syncTrackPreviewMarkersOnly();
   updateTrackPreviewTopbarUI();
-  selectPhotoInTrackMapPreview(currentIndex, { pulseMarker: false, scrollThumb: false });
-  showToast(`已精调「${item.photo.fileName || item.photo.title}」位置（点击顶部“应用”后生效）`, 'info', 2600);
+  selectPhotoInTrackMapPreview(primary.currentIndex, { pulseMarker: false, scrollThumb: false });
+  showToast(
+    resolvedTargets.length > 1
+      ? `已精调同坐标 ${resolvedTargets.length} 张照片位置（点击顶部“应用”后生效）`
+      : `已精调「${primary.item.photo.fileName || primary.item.photo.title}」位置（点击顶部“应用”后生效）`,
+    'info',
+    2600
+  );
 
   if (api?.getElevation && mapServices?.elevation?.auto !== false) {
     const folderAtDrag = currentFolderPathClient;
-    const photoKey = item.photoKey;
+    const targetSnapshots = resolvedTargets.map(({ item, currentIndex }) => ({
+      photoKey: item.photoKey,
+      photo: item.photo,
+      currentIndex,
+    }));
     api
       .getElevation(lat, lon)
       .then((res) => {
@@ -784,14 +808,38 @@ function applyTrackPreviewMarkerDrag(item, newLatLng, { marker, origLatLng } = {
         if (currentFolderPathClient !== folderAtDrag) return;
         const roundedEle = Number(res.elevation.toFixed(1));
 
-        // 情况 A：仍处于地图预览态，或已返回轨迹对照弹窗但尚未点击「应用」
-        const curr = trackMatchState.manualOverrides.get(photoKey);
-        if (curr && curr.lat === lat && curr.lon === lon) {
-          curr.ele = roundedEle;
+        let updatedPreview = false;
+        let updatedApplied = false;
+        for (const snap of targetSnapshots) {
+          // 情况 A：仍处于地图预览态，或已返回轨迹对照弹窗但尚未点击「应用」
+          const curr = trackMatchState.manualOverrides.get(snap.photoKey);
+          if (curr && curr.lat === lat && curr.lon === lon) {
+            curr.ele = roundedEle;
+            updatedPreview = true;
+            continue;
+          }
+
+          // 情况 B：用户在海拔返回前已点击「应用」写入 tempGps，若该照片仍保持此次精调坐标则静默补齐海拔并刷新草稿
+          const applied = appliedManualOverrides.get(snap.photoKey);
+          if (applied && applied.folderPath === currentFolderPathClient && applied.lat === lat && applied.lon === lon) {
+            appliedManualOverrides.delete(snap.photoKey);
+            const idx = applied.filePath ? getPhotoIndexByPath(applied.filePath) : resolveCurrentPhotoIndex(snap.photo, -1);
+            const photo = Number.isInteger(idx) && idx >= 0 ? state.photos[idx] : null;
+            if (photo?.tempGps && photo.tempGps.latitude === lat && photo.tempGps.longitude === lon) {
+              photo.tempGps.altitude = roundedEle;
+              if (applied.historyItem?.after?.tempGps) {
+                applied.historyItem.after.tempGps.altitude = roundedEle;
+              }
+              updatedApplied = true;
+            }
+          }
+        }
+
+        if (updatedPreview) {
           invalidateEffectiveTrackCache();
           if (trackMatchState.mapPreviewActive) {
             syncTrackPreviewMarkersOnly();
-            const liveIdx = resolveCurrentPhotoIndex(item.photo, currentIndex);
+            const liveIdx = resolveCurrentPhotoIndex(primary.item.photo, primary.currentIndex);
             if (liveIdx >= 0 && state.selectedIndex === liveIdx && state.photos[liveIdx]) {
               renderExif(state.photos[liveIdx]);
               selectPhotoInTrackMapPreview(liveIdx, { pulseMarker: false, scrollThumb: false });
@@ -799,22 +847,9 @@ function applyTrackPreviewMarkerDrag(item, newLatLng, { marker, origLatLng } = {
           } else if (els.trackMatchOverlay && !els.trackMatchOverlay.hidden) {
             recomputeAndRenderTrackMatch();
           }
-          return;
         }
-
-        // 情况 B：用户在海拔返回前已点击「应用」写入 tempGps，若该照片仍保持此次精调坐标则静默补齐海拔并刷新草稿
-        const applied = appliedManualOverrides.get(photoKey);
-        if (applied && applied.folderPath === currentFolderPathClient && applied.lat === lat && applied.lon === lon) {
-          appliedManualOverrides.delete(photoKey);
-          const idx = applied.filePath ? getPhotoIndexByPath(applied.filePath) : resolveCurrentPhotoIndex(item.photo, -1);
-          const photo = Number.isInteger(idx) && idx >= 0 ? state.photos[idx] : null;
-          if (photo?.tempGps && photo.tempGps.latitude === lat && photo.tempGps.longitude === lon) {
-            photo.tempGps.altitude = roundedEle;
-            if (applied.historyItem?.after?.tempGps) {
-              applied.historyItem.after.tempGps.altitude = roundedEle;
-            }
-            refreshAfterGpsChange();
-          }
+        if (updatedApplied) {
+          refreshAfterGpsChange();
         }
       })
       .catch(() => {});
@@ -882,12 +917,15 @@ function syncTrackPreviewMarkersOnly() {
     const color = palette[idx % palette.length];
     const count = cluster.items.length;
     const isCluster = count > 1;
+    const canDrag =
+      !isCluster ||
+      (typeof areClusterCoordsIdentical === 'function' && areClusterCoordsIdentical(cluster.items));
     const latlng = toProviderLatLng(mapProvider, cluster.latitude, cluster.longitude);
     // 预览态统一采用实心 Marker（isTemp = false）
     const marker = L.marker(latlng, {
       icon: createSelectionMarkerIcon(color, count, false),
       interactive: true,
-      draggable: !isCluster,
+      draggable: canDrag,
       keyboard: false,
       zIndexOffset: 850 + Math.min(count, 50),
     }).addTo(map);
@@ -902,10 +940,9 @@ function syncTrackPreviewMarkersOnly() {
     const clusterItems = cluster.items;
     clusterItems.forEach((item) => trackPreviewMarkerByPhotoIndex.set(item.index, marker));
 
-    if (isCluster) {
+    if (!canDrag) {
       bindClusterNoDragHint(marker, count);
     } else {
-      const singleItem = clusterItems[0];
       let origLatLng = null;
       marker.on('dragstart', () => {
         origLatLng = marker.getLatLng();
@@ -914,7 +951,7 @@ function syncTrackPreviewMarkersOnly() {
         updateLiveDragCoordReadout(marker.getLatLng());
       });
       marker.on('dragend', () => {
-        applyTrackPreviewMarkerDrag(singleItem, marker.getLatLng(), { marker, origLatLng });
+        applyTrackPreviewMarkerDrag(clusterItems, marker.getLatLng(), { marker, origLatLng });
       });
     }
 
