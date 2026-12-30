@@ -353,6 +353,7 @@ function syncHistoryState() {
     canCancelCopyGps: gpsCaps.canCancelCopy,
     canInputGps: gpsCaps.canInput,
     canImportTrack: gpsCaps.canImportTrack,
+    canConvertGcjToWgs: gpsCaps.canConvertGcjToWgs,
     canClearGps: gpsCaps.canClear,
     inTrackPreview,
     inPreviewExpanded,
@@ -386,6 +387,7 @@ function getSelectionGpsCapabilities() {
       canCancelCopy: false,
       canInput: false,
       canImportTrack: false,
+      canConvertGcjToWgs: false,
       canReloadGps: false,
       canClear: false,
       indices,
@@ -410,6 +412,7 @@ function getSelectionGpsCapabilities() {
       canCancelCopy: Boolean(copiedGps),
       canInput: false,
       canImportTrack,
+      canConvertGcjToWgs: false,
       canReloadGps,
       canClear: false,
       indices,
@@ -435,7 +438,93 @@ function getSelectionGpsCapabilities() {
   const canPaste = !busy.save && Boolean(copiedGps) && indices.length >= 1;
   const canCancelCopy = Boolean(copiedGps);
   const canInput = !busy.save && indices.length >= 1;
-  return { canCopy, canPaste, canCancelCopy, canInput, canImportTrack, canReloadGps, canClear, indices };
+  const canConvertGcjToWgs = !busy.save && indices.length >= 1 && gpsList.every((gps) => hasValidGps(gps));
+  return {
+    canCopy,
+    canPaste,
+    canCancelCopy,
+    canInput,
+    canImportTrack,
+    canConvertGcjToWgs,
+    canReloadGps,
+    canClear,
+    indices,
+  };
+}
+
+/**
+ * 将选中照片当前坐标按 GCJ-02 还原为标准 WGS-84 坐标：
+ * - 仅在所选照片全部含 GPS 时可用；
+ * - 若包含中国境外坐标，先弹窗确认是否继续（确认后允许按公式强制换算）；
+ * - 仅写入内存 tempGps（保留原海拔），不直接修改磁盘文件，完整支持撤销 / 重做。
+ */
+async function convertSelectedGcjToWgs() {
+  hideFilmstripContextMenu();
+  if (busy.save) return;
+  const caps = getSelectionGpsCapabilities();
+  if (!caps.canConvertGcjToWgs) return;
+
+  const indices = [...caps.indices].sort((a, b) => a - b);
+  const targets = [];
+  let overseasCount = 0;
+  for (const index of indices) {
+    const photo = state.photos[index];
+    const gps = getPhotoGps(photo);
+    if (!hasValidGps(gps)) continue;
+    if (isOutOfChina(gps.latitude, gps.longitude)) overseasCount += 1;
+    targets.push({ index, photo, gps });
+  }
+  if (targets.length === 0) return;
+
+  if (overseasCount > 0) {
+    let confirmed = false;
+    try {
+      if (api?.confirmConvertGcjOverseas) {
+        const res = await api.confirmConvertGcjOverseas({
+          overseasCount,
+          totalCount: targets.length,
+        });
+        confirmed = Boolean(res?.confirmed);
+      } else {
+        confirmed = window.confirm(
+          `所选照片中有 ${overseasCount} 张包含中国境外坐标，是否继续按 GCJ-02 还原为 WGS-84？`
+        );
+      }
+    } catch {
+      confirmed = false;
+    }
+    if (!confirmed) return;
+  }
+
+  const items = [];
+  for (const { index, photo, gps } of targets) {
+    const beforeTemp = hasValidGps(photo.tempGps) ? { ...photo.tempGps } : null;
+    const [rawLat, rawLng] = gcj02ToWgs84(gps.latitude, gps.longitude, { ignoreBoundary: true });
+    if (!Number.isFinite(rawLat) || !Number.isFinite(rawLng)) continue;
+    const latitude = Math.max(-90, Math.min(90, Number(rawLat.toFixed(6))));
+    const longitude = Math.max(-180, Math.min(180, Number(rawLng.toFixed(6))));
+    const altitude = Number.isFinite(gps.altitude) ? Number(gps.altitude) : null;
+    items.push({
+      index,
+      before: { tempGps: beforeTemp },
+      after: { tempGps: { latitude, longitude, altitude } },
+    });
+  }
+
+  if (items.length === 0) return;
+
+  items.forEach((item) => {
+    const photo = state.photos[item.index];
+    if (photo) photo.tempGps = { ...item.after.tempGps };
+  });
+  pushHistoryEntry({ label: '按 GCJ-02 还原为 WGS-84', items });
+  refreshAfterGpsChange();
+
+  showToast(
+    `已将 ${items.length} 张照片按 GCJ-02 还原为 WGS-84（未写入照片，可 Ctrl+Z 撤销）`,
+    'success',
+    3400
+  );
 }
 
 function getSharedSelectionGps(indices) {

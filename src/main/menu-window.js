@@ -244,6 +244,12 @@ function createMenuWindow({ rootDir, runtime, settingsStore }) {
             click: () => sendMenuAction('menu:import-track'),
           },
           {
+            id: 'edit-convert-gcj-to-wgs',
+            label: '按 GCJ-02 还原为 WGS-84',
+            enabled: false,
+            click: () => sendMenuAction('menu:convert-gcj-to-wgs'),
+          },
+          {
             id: 'edit-clear-gps',
             label: '清除 GPS 坐标',
             enabled: false,

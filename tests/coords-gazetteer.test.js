@@ -35,10 +35,14 @@ test('WGS-84 <-> GCJ-02 round-trip stays within sub-meter precision', () => {
     const [rLat, rLng] = coords.gcj02ToWgs84(gLat, gLng);
     assert.ok(coords.haversineMeters(lat, lng, rLat, rLng) < 0.5);
   }
-  // Overseas point should not shift
+  // Overseas point should not shift by default, but ignoreBoundary=true forces round-trip conversion
   const [oLat, oLng] = coords.wgs84ToGcj02(35.68, 139.76);
   assert.equal(oLat, 35.68);
   assert.equal(oLng, 139.76);
+  const [fgLat, fgLng] = coords.wgs84ToGcj02(35.68, 139.76, { ignoreBoundary: true });
+  assert.ok(coords.haversineMeters(35.68, 139.76, fgLat, fgLng) > 100);
+  const [frLat, frLng] = coords.gcj02ToWgs84(fgLat, fgLng, { ignoreBoundary: true });
+  assert.ok(coords.haversineMeters(35.68, 139.76, frLat, frLng) < 0.5);
 });
 
 test('interpolateLon takes shortest path across antimeridian', () => {

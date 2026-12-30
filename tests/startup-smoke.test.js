@@ -435,6 +435,79 @@ test('all renderer scripts declared in index.html load cleanly in order without 
   assert.equal(cdt.sameDraggable, true, 'same-coordinate cluster marker must be draggable');
   assert.equal(cdt.diffDraggable, false, 'different-coordinate cluster marker must remain non-draggable');
 
+  // 回归测试：「按 GCJ-02 还原为 WGS-84」仅在全部选中照片含 GPS 时可用；国内直接写 tempGps 支持撤销，含境外坐标需二次确认
+  await vm.runInContext(
+    `(async () => {
+      map = null;
+      const [gcjLat, gcjLng] = window.FutoCoords.wgs84ToGcj02(31.2304, 121.4737);
+      state.mode = 'local';
+      state.photos = [
+        { id: 'g1', title: 'CN', loadStatus: 'ready', gps: { latitude: gcjLat, longitude: gcjLng, altitude: 18.5 }, tempGps: null },
+        { id: 'g2', title: 'NoGps', loadStatus: 'ready', gps: null, tempGps: null },
+        { id: 'g3', title: 'JP', loadStatus: 'ready', gps: { latitude: 35.68, longitude: 139.76, altitude: 30 }, tempGps: null },
+      ];
+      history.undoStack = [];
+      history.redoStack = [];
+
+      // 混选含无 GPS 照片 -> 不可用
+      state.selectedIndices = new Set([0, 1]);
+      state.selectedIndex = 0;
+      const capMixed = getSelectionGpsCapabilities().canConvertGcjToWgs;
+
+      // 仅选中国境内含 GPS 照片 -> 可用，直接转换写入 tempGps（保留海拔）且可撤销，不弹境外确认框
+      let confirmPrompts = 0;
+      let confirmAnswer = false;
+      window.confirm = () => { confirmPrompts += 1; return confirmAnswer; };
+      state.selectedIndices = new Set([0]);
+      state.selectedIndex = 0;
+      const capCn = getSelectionGpsCapabilities().canConvertGcjToWgs;
+      await convertSelectedGcjToWgs();
+      const cnAfter = state.photos[0].tempGps ? { ...state.photos[0].tempGps } : null;
+      const cnUndoLen = history.undoStack.length;
+      const cnPrompts = confirmPrompts;
+
+      // 撤销应还原 tempGps 为 null
+      undoGps();
+      const cnUndone = state.photos[0].tempGps;
+
+      // 选含境外坐标照片：取消 -> 不转换；确认 -> 强制按公式换算写入 tempGps
+      state.selectedIndices = new Set([2]);
+      state.selectedIndex = 2;
+      confirmAnswer = false;
+      await convertSelectedGcjToWgs();
+      const jpCanceledTemp = state.photos[2].tempGps;
+
+      confirmAnswer = true;
+      await convertSelectedGcjToWgs();
+      const jpConfirmedTemp = state.photos[2].tempGps ? { ...state.photos[2].tempGps } : null;
+
+      globalThis.__gcjConvertTest = {
+        capMixed,
+        capCn,
+        cnAfter,
+        cnUndoLen,
+        cnPrompts,
+        cnUndone,
+        jpCanceledTemp,
+        jpConfirmedTemp,
+        confirmPrompts,
+      };
+    })()`,
+    sandbox
+  );
+  const gct = vm.runInContext('globalThis.__gcjConvertTest', sandbox);
+  assert.equal(gct.capMixed, false, 'must disable GCJ->WGS convert when any selected photo lacks GPS');
+  assert.equal(gct.capCn, true, 'must enable GCJ->WGS convert when all selected photos have GPS');
+  assert.equal(gct.cnPrompts, 0, 'in-China photo should convert directly without overseas confirmation');
+  assert.ok(Math.abs(gct.cnAfter.latitude - 31.2304) < 1e-4 && Math.abs(gct.cnAfter.longitude - 121.4737) < 1e-4);
+  assert.equal(gct.cnAfter.altitude, 18.5, 'must preserve original altitude');
+  assert.equal(gct.cnUndoLen, 1, 'conversion must push an undo entry');
+  assert.equal(gct.cnUndone, null, 'undo must restore tempGps to null');
+  assert.equal(gct.jpCanceledTemp, null, 'canceling overseas confirmation must not modify tempGps');
+  assert.ok(gct.jpConfirmedTemp && gct.jpConfirmedTemp.latitude !== 35.68, 'confirming overseas dialog must force-convert');
+  assert.equal(gct.jpConfirmedTemp.altitude, 30);
+  assert.equal(gct.confirmPrompts, 2);
+
   // 回归测试：锁定高缩放比例（如 Z17）时多选很近的照片，不得被 MAP_PHOTO_ZOOM=14 误判为超出范围而强制解锁缩小
   vm.runInContext(
     `

@@ -805,6 +805,29 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     });
   });
 
+  ipcMain.handle('gps:confirm-convert-gcj-overseas', async (_event, payload) => {
+    const mainWindow = runtime.mainWindow;
+    if (!mainWindow || mainWindow.isDestroyed()) return { confirmed: false };
+    const overseasCount = Math.max(0, Number(payload?.overseasCount) || 0);
+    const totalCount = Math.max(overseasCount, Number(payload?.totalCount) || 0);
+    if (overseasCount <= 0) return { confirmed: true };
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '包含中国境外坐标',
+      message:
+        totalCount > 1
+          ? `所选 ${totalCount} 张照片中有 ${overseasCount} 张包含中国境外坐标，是否继续？`
+          : '当前照片包含中国境外坐标，是否继续按 GCJ-02 还原为 WGS-84？',
+      detail:
+        'GCJ-02 偏移通常用于中国境内地图；若这些照片确实由高德等国内地图的境外服务标注，可选择「继续转换」强制换算（仅写入内存，不修改原文件，支持 Ctrl+Z 撤销）。',
+      buttons: ['取消', '继续转换'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    return { confirmed: response === 1 };
+  });
+
   ipcMain.handle('edit:set-state', (_event, payload) => {
     const inPreview = Boolean(payload?.inTrackPreview);
     const inExpanded = Boolean(payload?.inPreviewExpanded);
@@ -834,6 +857,7 @@ function registerAllIpcHandlers(ipcMain, ctx) {
     setEnabled('edit-cancel-copy-gps', payload?.canCancelCopyGps);
     setEnabled('edit-input-gps', payload?.canInputGps);
     setEnabled('edit-import-track', payload?.canImportTrack);
+    setEnabled('edit-convert-gcj-to-wgs', payload?.canConvertGcjToWgs);
     setEnabled('edit-clear-gps', payload?.canClearGps);
     return { ok: true };
   });

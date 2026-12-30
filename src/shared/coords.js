@@ -74,31 +74,38 @@
     return ret;
   }
 
-  /** WGS-84 → GCJ-02（国内底图显示用）。 */
-  function wgs84ToGcj02(lat, lng) {
-    if (isOutOfChina(lat, lng)) return [lat, lng];
+  /** WGS-84 → GCJ-02（国内底图显示用；ignoreBoundary=true 时对境外坐标同样按公式换算）。 */
+  function wgs84ToGcj02(lat, lng, { ignoreBoundary = false } = {}) {
+    if (!ignoreBoundary && isOutOfChina(lat, lng)) return [lat, lng];
     let dLat = transformLat(lng - 105.0, lat - 35.0);
     let dLng = transformLng(lng - 105.0, lat - 35.0);
     const radLat = (lat / 180.0) * Math.PI;
     let magic = Math.sin(radLat);
     magic = 1 - GCJ_EE * magic * magic;
     const sqrtMagic = Math.sqrt(magic);
+    const cosLat = Math.max(1e-6, Math.abs(Math.cos(radLat)));
     dLat = (dLat * 180.0) / (((GCJ_A * (1 - GCJ_EE)) / (magic * sqrtMagic)) * Math.PI);
-    dLng = (dLng * 180.0) / ((GCJ_A / sqrtMagic) * Math.cos(radLat) * Math.PI);
-    return [lat + dLat, lng + dLng];
+    dLng = (dLng * 180.0) / ((GCJ_A / sqrtMagic) * cosLat * Math.PI);
+    return [
+      Math.max(-90, Math.min(90, lat + dLat)),
+      Math.max(-180, Math.min(180, lng + dLng)),
+    ];
   }
 
-  /** GCJ-02 → WGS-84（迭代逼近，精确还原至毫米级）。 */
-  function gcj02ToWgs84(lat, lng) {
-    if (isOutOfChina(lat, lng)) return [lat, lng];
+  /** GCJ-02 → WGS-84（迭代逼近，精确还原至毫米级；ignoreBoundary=true 时允许强制换算境外坐标）。 */
+  function gcj02ToWgs84(lat, lng, { ignoreBoundary = false } = {}) {
+    if (!ignoreBoundary && isOutOfChina(lat, lng)) return [lat, lng];
     let wgsLat = lat;
     let wgsLng = lng;
     for (let i = 0; i < 4; i += 1) {
-      const [gLat, gLng] = wgs84ToGcj02(wgsLat, wgsLng);
+      const [gLat, gLng] = wgs84ToGcj02(wgsLat, wgsLng, { ignoreBoundary });
       wgsLat += lat - gLat;
       wgsLng += lng - gLng;
     }
-    return [wgsLat, wgsLng];
+    return [
+      Math.max(-90, Math.min(90, wgsLat)),
+      Math.max(-180, Math.min(180, wgsLng)),
+    ];
   }
 
   function haversineMeters(lat1, lon1, lat2, lon2) {

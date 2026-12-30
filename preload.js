@@ -128,6 +128,9 @@ contextBridge.exposeInMainWorld('futoGeo', {
   /** 通知主进程是否存在未保存的临时 GPS 赋值（用于退出前提示）。 */
   setGpsDirty: (dirty) => ipcRenderer.send('gps:set-dirty', Boolean(dirty)),
 
+  /** 按 GCJ-02 还原为 WGS-84 时若包含中国境外坐标，弹出确认对话框。 */
+  confirmConvertGcjOverseas: (payload) => ipcRenderer.invoke('gps:confirm-convert-gcj-overseas', payload),
+
   /** 弹出确认对话框，警告用户清除 GPS 操作不可逆。 */
   confirmClearGps: (payload) => ipcRenderer.invoke('gps:confirm-clear', payload),
 
@@ -151,6 +154,7 @@ contextBridge.exposeInMainWorld('futoGeo', {
   onMenuCancelCopyGps: (callback) => subscribe('menu:cancel-copy-gps', callback),
   onMenuInputGps: (callback) => subscribe('menu:input-gps', callback),
   onMenuImportTrack: (callback) => subscribe('menu:import-track', callback),
+  onMenuConvertGcjToWgs: (callback) => subscribe('menu:convert-gcj-to-wgs', callback),
   onMenuClearGps: (callback) => subscribe('menu:clear-gps', callback),
 
   /** 原生菜单「文件 → 设置…」触发。 */

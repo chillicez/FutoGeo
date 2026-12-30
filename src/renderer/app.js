@@ -276,6 +276,9 @@ function bindEvents() {
     hideFilmstripContextMenu();
     void handleImportTrackForSelection();
   });
+  els.filmCtxConvertGcjToWgs?.addEventListener('click', () => {
+    void convertSelectedGcjToWgs();
+  });
 
   els.trackMatchClose?.addEventListener('click', closeTrackMatchDialog);
   els.trackMatchCancel?.addEventListener('click', closeTrackMatchDialog);
@@ -586,6 +589,9 @@ function bindEvents() {
     const unsubscribeCancelCopyGps = api.onMenuCancelCopyGps?.(() => { if (notInTrackPreview()) cancelCopiedGps(); });
     const unsubscribeInputGps = api.onMenuInputGps?.(() => { if (notInTrackPreview()) openGpsInputDialog(); });
     const unsubscribeImportTrack = api.onMenuImportTrack?.(() => { if (notInTrackPreview()) void handleImportTrackForSelection(); });
+    const unsubscribeConvertGcjToWgs = api.onMenuConvertGcjToWgs?.(() => {
+      if (notInTrackPreview()) void convertSelectedGcjToWgs();
+    });
     const unsubscribeClearGps = api.onMenuClearGps?.(() => { if (notInTrackPreview()) void clearSelectedGps(); });
     const unsubscribeSaveProgress = api.onGpsSaveProgress?.((payload) => showSaveProgress(payload));
     const unsubscribeFolderLoad = api.onFolderLoadStart?.((payload) => showFolderLoading(payload));
@@ -626,6 +632,7 @@ function bindEvents() {
       unsubscribeCancelCopyGps?.();
       unsubscribeInputGps?.();
       unsubscribeImportTrack?.();
+      unsubscribeConvertGcjToWgs?.();
       unsubscribeClearGps?.();
       unsubscribeSaveProgress?.();
       unsubscribeFolderLoad?.();
